@@ -49,7 +49,7 @@ void render(float time_now, float time_diff, const float* mouse, int frame, int 
 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, buf_a[prev].tex);
-    glUniform1i(buf_a_uniforms.i_channel0, 0);      // sampler reads from unit 0
+    glUniform1i(buf_a_uniforms.i_channel[0], 0);      // sampler reads from unit 0
 
     glDrawArrays(GL_TRIANGLES, 0, 6);
 
@@ -61,7 +61,7 @@ void render(float time_now, float time_diff, const float* mouse, int frame, int 
 
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, buf_a[cur].tex);
-    glUniform1i(image_uniforms.i_channel0, 0);
+    glUniform1i(image_uniforms.i_channel[0], 0);
 
     glDrawArrays(GL_TRIANGLES, 0, 6);
 

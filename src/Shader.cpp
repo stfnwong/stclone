@@ -9,6 +9,7 @@
 #include <fstream>
 #include <SDL2/SDL.h>
 #include "Shader.hpp"
+#include "Shadertoy.hpp"
 
 // ======== SHADER ======== //
 
@@ -123,6 +124,12 @@ int Shader::init(const std::string& vert_fname, const std::string& frag_fname)
 
     if(vshader_source == "" || fshader_source == "")
         return -1;
+
+    if(is_shadertoy_source(fshader_source))
+    {
+        std::cout << "[" << __func__ << "] [" << frag_fname << "] has no #version, wrapping as a Shadertoy shader" << std::endl;
+        fshader_source = wrap_shadertoy_source(fshader_source);
+    }
 
     GLuint vs = compile_shader(GL_VERTEX_SHADER, vshader_source, vert_fname);
     if(!vs)

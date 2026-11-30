@@ -14,6 +14,8 @@
 #include "Shader.hpp"
 
 
+constexpr int NUM_CHANNELS = 4;
+
 /*
  * Shader uniforms. Locations are per-program, so each pass has its own copy.
  */
@@ -24,7 +26,8 @@ struct ShaderUniforms
     GLint i_resolution;
     GLint i_mouse;
     GLint i_frame;
-    GLint i_channel0;
+    GLint i_channel[NUM_CHANNELS];
+    GLint i_channel_resolution;
 };
 
 /*
@@ -32,7 +35,7 @@ struct ShaderUniforms
  * One full screen shader pass. An offscreen pass (a Shadertoy "Buffer") renders into a
  * ping-pong pair of targets, otherwise the pass renders into the window.
  *
- * channel0 is the pass whose output is bound to i_channel0. It may be this pass, in
+ * channel[i] is the pass whose output is bound to i_channel<i>. It may be this pass, in
  * which case the shader sees its own output from the previous frame.
  */
 struct Pass
@@ -42,7 +45,7 @@ struct Pass
     bool offscreen = false;
     RenderTarget target[2];
     int cur = 0;                        // index of the target written next
-    const Pass* channel0 = nullptr;
+    const Pass* channel[NUM_CHANNELS] = {nullptr, nullptr, nullptr, nullptr};
 };
 
 int load_pass_shader(Shader& shader, ShaderUniforms& uniforms, const std::string& vert_fname, const std::string& frag_fname);

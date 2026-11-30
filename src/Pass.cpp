@@ -27,7 +27,9 @@ int load_pass_shader(Shader& shader, ShaderUniforms& uniforms, const std::string
     uniforms.i_resolution = shader.getUniform("i_resolution");
     uniforms.i_mouse      = shader.getUniform("i_mouse");
     uniforms.i_frame      = shader.getUniform("i_frame");
-    uniforms.i_channel0   = shader.getUniform("i_channel0");
+    for(int i = 0; i < NUM_CHANNELS; ++i)
+        uniforms.i_channel[i] = shader.getUniform("i_channel" + std::to_string(i));
+    uniforms.i_channel_resolution = shader.getUniform("i_channel_resolution");
 
     return 0;
 }
@@ -112,17 +114,33 @@ void draw_pass(Pass& pass, float time_now, float time_diff, const float* mouse, 
         height = pass.target[pass.cur].height;
     }
 
-    // Look up the input before swapping, so a pass reading itself gets the previous frame
-    GLuint input = (pass.channel0) ? pass_output(*pass.channel0) : 0;
+    // Look up inputs before swapping, so a pass reading itself gets the previous frame
+    GLuint input[NUM_CHANNELS];
+    float input_res[3 * NUM_CHANNELS];
+    for(int i = 0; i < NUM_CHANNELS; ++i)
+    {
+        const Pass* src = pass.channel[i];
+        input[i] = (src) ? pass_output(*src) : 0;
+
+        input_res[3*i + 0] = (input[i]) ? (float) src->target[0].width : 0.0f;
+        input_res[3*i + 1] = (input[i]) ? (float) src->target[0].height : 0.0f;
+        input_res[3*i + 2] = (input[i]) ? 1.0f : 0.0f;
+    }
 
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width, height);
     pass.shader.use();
     set_common_uniforms(pass.uniforms, time_now, time_diff, mouse, frame, width, height);
 
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, input);
-    glUniform1i(pass.uniforms.i_channel0, 0);      // sampler reads from unit 0
+    // i_channel<i> samples from texture unit i. Unused channels get texture 0, which
+    // samples as black, rather than defaulting to unit 0 and aliasing i_channel0.
+    for(int i = 0; i < NUM_CHANNELS; ++i)
+    {
+        glActiveTexture(GL_TEXTURE0 + i);
+        glBindTexture(GL_TEXTURE_2D, input[i]);
+        glUniform1i(pass.uniforms.i_channel[i], i);
+    }
+    glUniform3fv(pass.uniforms.i_channel_resolution, NUM_CHANNELS, input_res);
 
     glDrawArrays(GL_TRIANGLES, 0, 6);
 

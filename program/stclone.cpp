@@ -135,8 +135,8 @@ int main(int argc, char* argv[])
     if(!args.buf_a_fname.empty())
     {
         buf_a.offscreen = true;
-        buf_a.channel0  = &buf_a;
-        image.channel0  = &buf_a;
+        buf_a.channel[0] = &buf_a;
+        image.channel[0] = &buf_a;
     }
 
     status = reload_shaders(args);

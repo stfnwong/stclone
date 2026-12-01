@@ -42,8 +42,6 @@ out vec4 _st_frag_color;
 // the button is held, 0 otherwise.
 #define iMouse vec4(i_mouse.x, i_resolution.y - i_mouse.y, i_mouse.z, (i_mouse.w > 0.0) ? i_resolution.y - i_mouse.w : 0.0)
 
-// Errors below this report line numbers from the original file
-#line 1
 )";
 
 static const char* shadertoy_footer = R"(
@@ -81,8 +79,20 @@ bool is_shadertoy_source(const std::string& source)
 
 /*
  * wrap_shadertoy_source()
+ * common_source is the Shadertoy "Common" tab, shared by every pass. May be empty.
+ *
+ * The #line directives make compile errors report line numbers from the original
+ * files, with source string 1 for the common code and 0 for the pass, e.g.
+ * "1:12" is line 12 of the common file and "0:12" is line 12 of the pass.
  */
-std::string wrap_shadertoy_source(const std::string& source)
+std::string wrap_shadertoy_source(const std::string& source, const std::string& common_source)
 {
-    return std::string(shadertoy_header) + source + shadertoy_footer;
+    std::string out(shadertoy_header);
+
+    if(!common_source.empty())
+        out += "#line 1 1\n" + common_source + "\n";
+
+    out += "#line 1 0\n" + source + shadertoy_footer;
+
+    return out;
 }

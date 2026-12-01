@@ -20,7 +20,7 @@ class Shader
     GLuint shader[2];
 
     private:
-        int init(const std::string& vert_fname, const std::string& frag_fname);
+        int init(const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname = "");
         void release(void);
 
     public:
@@ -33,7 +33,7 @@ class Shader
         
         bool ok(void) const;
         void use(void);
-        int load(const std::string& vert_fname, const std::string& frag_fname);
+        int load(const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname = "");
 
         int getAttrib(const std::string& a) const;
         int getUniform(const std::string& u) const;

@@ -48,11 +48,11 @@ struct Pass
     const Pass* channel[NUM_CHANNELS] = {nullptr, nullptr, nullptr, nullptr};
 };
 
-int load_pass_shader(Shader& shader, ShaderUniforms& uniforms, const std::string& vert_fname, const std::string& frag_fname);
+int load_pass_shader(Shader& shader, ShaderUniforms& uniforms, const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname = "");
 void set_common_uniforms(const ShaderUniforms& uniforms, float time_now, float time_diff, const float* mouse, int frame, int width, int height);
 
 
-int    load_pass(Pass& pass, const std::string& vert_fname, const std::string& frag_fname);
+int    load_pass(Pass& pass, const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname = "");
 bool   create_pass_targets(Pass& pass, int width, int height);
 void   destroy_pass_targets(Pass& pass);
 GLuint pass_output(const Pass& pass);

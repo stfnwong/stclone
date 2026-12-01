@@ -73,6 +73,8 @@ int reload_shaders(const Args& args)
     int status = 0;
 
     std::cout << "Using vertex shader [" << args.vert_shader_fname << "]" << std::endl;
+    if(!args.common_fname.empty())
+        std::cout << "Using common code [" << args.common_fname << "]" << std::endl;
 
     for(int b = 0; b < NUM_BUFFERS; ++b)
     {
@@ -80,13 +82,13 @@ int reload_shaders(const Args& args)
             continue;
 
         std::cout << "Using Buffer " << (char) ('A' + b) << " shader [" << args.buf_fname[b] << "]" << std::endl;
-        if(load_pass(buffers[b], args.vert_shader_fname, args.buf_fname[b]) < 0)
+        if(load_pass(buffers[b], args.vert_shader_fname, args.buf_fname[b], args.common_fname) < 0)
             status = -1;
         assign_channels(buffers[b], args.buf_fname[b]);
     }
 
     std::cout << "Using fragment shader [" << args.frag_shader_fname << "]" << std::endl;
-    if(load_pass(image, args.vert_shader_fname, args.frag_shader_fname) < 0)
+    if(load_pass(image, args.vert_shader_fname, args.frag_shader_fname, args.common_fname) < 0)
         status = -1;
     assign_channels(image, args.frag_shader_fname);
 
@@ -110,7 +112,7 @@ int reload_shaders(const Args& args)
 int main(int argc, char* argv[])
 {
     Args args;
-    const char* const short_args = "vhW:H:a:b:c:d:";
+    const char* const short_args = "vhW:H:a:b:c:d:C:";
     const struct option long_args[] = {{0, 0, 0, 0}};
     int status;
 
@@ -129,9 +131,11 @@ int main(int argc, char* argv[])
                 break;
 
             case 'h':
-                std::cout << "Usage: " << argv[0] << " [-W width] [-H height] [-a buf_a.frag] [-b buf_b.frag] [-c buf_c.frag] [-d buf_d.frag] [shader.frag]" << std::endl;
+                std::cout << "Usage: " << argv[0] << " [-W width] [-H height] [-a buf_a.frag] [-b buf_b.frag] [-c buf_c.frag] [-d buf_d.frag] [-C common.glsl] [shader.frag]" << std::endl;
                 std::cout << "  iChannel<i> reads Buffer <i> by default. Override with a line like" << std::endl;
                 std::cout << "  '// @iChannel0 = B' (A-D or none) in the shader file." << std::endl;
+                std::cout << "  -C code is added to every Shadertoy style (no #version) pass. In compile" << std::endl;
+                std::cout << "  errors, '1:N' is line N of the common file and '0:N' line N of the pass." << std::endl;
                 exit(0);
 
             case 'W':
@@ -147,6 +151,10 @@ int main(int argc, char* argv[])
             case 'c':
             case 'd':
                 args.buf_fname[opt - 'a'] = std::string(optarg);
+                break;
+
+            case 'C':
+                args.common_fname = std::string(optarg);
                 break;
 
             default:

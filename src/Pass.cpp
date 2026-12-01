@@ -14,9 +14,9 @@
 /*
  * load_pass_shader()
  */
-int load_pass_shader(Shader& shader, ShaderUniforms& uniforms, const std::string& vert_fname, const std::string& frag_fname)
+int load_pass_shader(Shader& shader, ShaderUniforms& uniforms, const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname)
 {
-    int status = shader.load(vert_fname, frag_fname);
+    int status = shader.load(vert_fname, frag_fname, common_fname);
     if(status < 0 || !shader.ok())
     {
         std::cerr << "[" << __func__ << "] failed to load shader files ["
@@ -52,9 +52,9 @@ void set_common_uniforms(const ShaderUniforms& uniforms, float time_now, float t
 /*
  * load_pass()
  */
-int load_pass(Pass& pass, const std::string& vert_fname, const std::string& frag_fname)
+int load_pass(Pass& pass, const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname)
 {
-    return load_pass_shader(pass.shader, pass.uniforms, vert_fname, frag_fname);
+    return load_pass_shader(pass.shader, pass.uniforms, vert_fname, frag_fname, common_fname);
 }
 
 /*

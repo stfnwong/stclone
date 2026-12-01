@@ -115,7 +115,7 @@ static GLuint compile_shader(GLenum type, const std::string& source, const std::
  * Builds the new program in locals and only replaces the current one on success,
  * so a failed reload leaves the previous program intact.
  */
-int Shader::init(const std::string& vert_fname, const std::string& frag_fname)
+int Shader::init(const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname)
 {
     GLint success;
 
@@ -127,8 +127,21 @@ int Shader::init(const std::string& vert_fname, const std::string& frag_fname)
 
     if(is_shadertoy_source(fshader_source))
     {
+        std::string common_source;
+        if(common_fname != "")
+        {
+            common_source = load_shader(common_fname);
+            if(common_source == "")
+                return -1;
+        }
+
         std::cout << "[" << __func__ << "] [" << frag_fname << "] has no #version, wrapping as a Shadertoy shader" << std::endl;
-        fshader_source = wrap_shadertoy_source(fshader_source);
+        fshader_source = wrap_shadertoy_source(fshader_source, common_source);
+    }
+    else if(common_fname != "")
+    {
+        std::cout << "[" << __func__ << "] [" << frag_fname << "] has a #version, not adding common code from ["
+            << common_fname << "]" << std::endl;
     }
 
     GLuint vs = compile_shader(GL_VERTEX_SHADER, vshader_source, vert_fname);
@@ -227,9 +240,9 @@ void Shader::use(void)
 /*
  * Shader::load()
  */
-int Shader::load(const std::string& vert_fname, const std::string& frag_fname)
+int Shader::load(const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname)
 {
-    return this->init(vert_fname, frag_fname);
+    return this->init(vert_fname, frag_fname, common_fname);
 }
 
 /*

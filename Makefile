@@ -20,6 +20,9 @@ endif
 CXX=g++
 OPT=-O0
 CXXFLAGS=-Wall -pedantic -g2 -std=c++17 -D_REENTRANT $(OPT) -I$(SRC_DIR)
+# Write header dependencies for each object to obj/*.d
+DEPFLAGS=-MMD -MP
+CXXFLAGS+=$(DEPFLAGS)
 TESTFLAGS=
 LDFLAGS=-pthread
 LIBS = $(GLLIBS)
@@ -77,9 +80,14 @@ program: $(PROGRAMS)
 #	$(CXX) $(LDFLAGS) $(OBJECTS) -o $(BIN_DIR)/$@ $(LIBS) $(TEST_LIBS)
 
 clean:
-	rm -rfv *.o $(OBJ_DIR)/*.o 
+	rm -rfv *.o $(OBJ_DIR)/*.o $(OBJ_DIR)/*.d
 	rm -fv $(BIN_DIR)/*
 	rm $(PROGRAMS)
 
 print-%:
 	@echo $* = $($*)
+
+# Header dependencies - added here so editing a .hpp rebuilds every object 
+# that includes it.
+# Kept at the end so the rules in the .d files don't change the default goal.
+-include $(OBJECTS:.o=.d) $(TEST_OBJECTS:.o=.d) $(PROGRAM_OBJECTS:.o=.d)

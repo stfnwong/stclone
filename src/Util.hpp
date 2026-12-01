@@ -15,6 +15,9 @@ constexpr int DISP_W = 800;
 constexpr int DISP_H = 600;
 
 
+// Shadertoy Buffers A-D
+constexpr int NUM_BUFFERS = 4;
+
 /*
  * Command line args
  */
@@ -22,7 +25,7 @@ struct Args
 {
     std::string vert_shader_fname;
     std::string frag_shader_fname;
-    std::string buf_a_fname;        // empty means no Buffer A
+    std::string buf_fname[NUM_BUFFERS];     // Buffer A-D, empty means not used
     int width;
     int height;
     bool verbose;
@@ -30,7 +33,6 @@ struct Args
     Args() : 
         vert_shader_fname("shader/default.vert"), 
         frag_shader_fname("shader/default.frag"),
-        buf_a_fname(""),
         width(DISP_W),
         height(DISP_H),
         verbose(false) 

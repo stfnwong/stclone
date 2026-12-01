@@ -5,6 +5,8 @@
  */
 
 #include <iostream>
+#include <fstream>
+#include <regex>
 
 #include "Pass.hpp"
 
@@ -146,4 +148,57 @@ void draw_pass(Pass& pass, float time_now, float time_diff, const float* mouse, 
 
     if(pass.offscreen)
         pass.cur = 1 - pass.cur;
+}
+
+/*
+ * read_channel_directives()
+ * Reads lines of the form
+ *
+ *     // @iChannel1 = B
+ *
+ * from a shader file, where the value is one of A, B, C, D (Buffer A-D) or none.
+ * source[i] is set to 0-3 for Buffer A-D, CHANNEL_NONE, or CHANNEL_UNSET if the file
+ * says nothing about channel i. Returns -1 if the file can't be read.
+ */
+int read_channel_directives(const std::string& fname, int source[NUM_CHANNELS])
+{
+    static const std::regex directive(R"(^\s*//\s*@iChannel([0-9]+)\s*=?\s*(\w+))");
+
+    for(int i = 0; i < NUM_CHANNELS; ++i)
+        source[i] = CHANNEL_UNSET;
+
+    std::ifstream file(fname);
+    if(!file.is_open())
+        return -1;
+
+    std::string line;
+    int line_num = 0;
+    while(std::getline(file, line))
+    {
+        line_num++;
+
+        std::smatch match;
+        if(!std::regex_search(line, match, directive))
+            continue;
+
+        int channel = std::stoi(match[1].str());
+        std::string value = match[2].str();
+
+        if(channel >= NUM_CHANNELS)
+        {
+            std::cerr << "[" << __func__ << "] " << fname << ":" << line_num
+                << " no such channel iChannel" << channel << std::endl;
+            continue;
+        }
+
+        if(value == "none")
+            source[channel] = CHANNEL_NONE;
+        else if(value.size() == 1 && value[0] >= 'A' && value[0] < 'A' + NUM_CHANNELS)
+            source[channel] = value[0] - 'A';
+        else
+            std::cerr << "[" << __func__ << "] " << fname << ":" << line_num
+                << " expected A-D or none, got '" << value << "'" << std::endl;
+    }
+
+    return 0;
 }

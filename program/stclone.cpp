@@ -18,8 +18,8 @@
 #include "Util.hpp"
 
 
-// Passes, drawn in the order Buffer A, Image
-Pass buf_a;
+// Passes, drawn in the order Buffer A-D, Image. A buffer is in use if it is offscreen.
+Pass buffers[NUM_BUFFERS];
 Pass image;
 
 
@@ -28,9 +28,39 @@ Pass image;
  */
 void render(float time_now, float time_diff, const float* mouse, int frame, int width, int height)
 {
-    if(buf_a.offscreen)
-        draw_pass(buf_a, time_now, time_diff, mouse, frame, width, height);
+    for(int b = 0; b < NUM_BUFFERS; ++b)
+    {
+        if(buffers[b].offscreen)
+            draw_pass(buffers[b], time_now, time_diff, mouse, frame, width, height);
+    }
     draw_pass(image, time_now, time_diff, mouse, frame, width, height);
+}
+
+/*
+ * assign_channels()
+ * By default iChannel<i> reads Buffer <i> if it is in use. "// @iChannel<i> = X"
+ * lines in the shader file override that.
+ */
+void assign_channels(Pass& pass, const std::string& frag_fname)
+{
+    int source[NUM_CHANNELS];
+    read_channel_directives(frag_fname, source);
+
+    for(int i = 0; i < NUM_CHANNELS; ++i)
+    {
+        int src = source[i];
+        if(src == CHANNEL_UNSET)
+            src = (i < NUM_BUFFERS && buffers[i].offscreen) ? i : CHANNEL_NONE;
+
+        if(src >= 0 && !buffers[src].offscreen)
+        {
+            std::cerr << "[" << __func__ << "] " << frag_fname << " wants Buffer "
+                << (char) ('A' + src) << " on iChannel" << i << " but it isn't loaded" << std::endl;
+            src = CHANNEL_NONE;
+        }
+
+        pass.channel[i] = (src >= 0) ? &buffers[src] : nullptr;
+    }
 }
 
 /*
@@ -44,24 +74,32 @@ int reload_shaders(const Args& args)
 
     std::cout << "Using vertex shader [" << args.vert_shader_fname << "]" << std::endl;
 
-    if(buf_a.offscreen)
+    for(int b = 0; b < NUM_BUFFERS; ++b)
     {
-        std::cout << "Using Buffer A shader [" << args.buf_a_fname << "]" << std::endl;
-        if(load_pass(buf_a, args.vert_shader_fname, args.buf_a_fname) < 0)
+        if(!buffers[b].offscreen)
+            continue;
+
+        std::cout << "Using Buffer " << (char) ('A' + b) << " shader [" << args.buf_fname[b] << "]" << std::endl;
+        if(load_pass(buffers[b], args.vert_shader_fname, args.buf_fname[b]) < 0)
             status = -1;
+        assign_channels(buffers[b], args.buf_fname[b]);
     }
 
     std::cout << "Using fragment shader [" << args.frag_shader_fname << "]" << std::endl;
     if(load_pass(image, args.vert_shader_fname, args.frag_shader_fname) < 0)
         status = -1;
+    assign_channels(image, args.frag_shader_fname);
 
     if(status < 0)
         return status;
 
-    if(buf_a.offscreen && !create_pass_targets(buf_a, args.width, args.height))
+    for(int b = 0; b < NUM_BUFFERS; ++b)
     {
-        std::cerr << "Failed to create framebuffers for Buffer A" << std::endl;
-        return -1;
+        if(buffers[b].offscreen && !create_pass_targets(buffers[b], args.width, args.height))
+        {
+            std::cerr << "Failed to create framebuffers for Buffer " << (char) ('A' + b) << std::endl;
+            return -1;
+        }
     }
 
     return 0;
@@ -72,7 +110,7 @@ int reload_shaders(const Args& args)
 int main(int argc, char* argv[])
 {
     Args args;
-    const char* const short_args = "vhW:H:a:";
+    const char* const short_args = "vhW:H:a:b:c:d:";
     const struct option long_args[] = {{0, 0, 0, 0}};
     int status;
 
@@ -91,7 +129,9 @@ int main(int argc, char* argv[])
                 break;
 
             case 'h':
-                std::cout << "Usage: " << argv[0] << " [-W width] [-H height] [-a buf_a.frag] [shader.frag]" << std::endl;
+                std::cout << "Usage: " << argv[0] << " [-W width] [-H height] [-a buf_a.frag] [-b buf_b.frag] [-c buf_c.frag] [-d buf_d.frag] [shader.frag]" << std::endl;
+                std::cout << "  iChannel<i> reads Buffer <i> by default. Override with a line like" << std::endl;
+                std::cout << "  '// @iChannel0 = B' (A-D or none) in the shader file." << std::endl;
                 exit(0);
 
             case 'W':
@@ -103,7 +143,10 @@ int main(int argc, char* argv[])
                 break;
 
             case 'a':
-                args.buf_a_fname = std::string(optarg);
+            case 'b':
+            case 'c':
+            case 'd':
+                args.buf_fname[opt - 'a'] = std::string(optarg);
                 break;
 
             default:
@@ -131,13 +174,8 @@ int main(int argc, char* argv[])
 
     create_quad();
 
-    // Buffer A reads its own previous frame, Image reads Buffer A
-    if(!args.buf_a_fname.empty())
-    {
-        buf_a.offscreen = true;
-        buf_a.channel[0] = &buf_a;
-        image.channel[0] = &buf_a;
-    }
+    for(int b = 0; b < NUM_BUFFERS; ++b)
+        buffers[b].offscreen = !args.buf_fname[b].empty();
 
     status = reload_shaders(args);
     if(status < 0)

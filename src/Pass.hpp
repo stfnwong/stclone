@@ -56,6 +56,12 @@ int    load_pass(Pass& pass, const std::string& vert_fname, const std::string& f
 bool   create_pass_targets(Pass& pass, int width, int height);
 void   destroy_pass_targets(Pass& pass);
 GLuint pass_output(const Pass& pass);
+
+// Values written by read_channel_directives()
+constexpr int CHANNEL_UNSET = -2;       // no directive for this channel
+constexpr int CHANNEL_NONE  = -1;       // directive says "none"
+
+int    read_channel_directives(const std::string& fname, int source[NUM_CHANNELS]);
 void   draw_pass(Pass& pass, float time_now, float time_diff, const float* mouse, int frame, int win_w, int win_h);
 
 #endif /*__PASS_HPP*/

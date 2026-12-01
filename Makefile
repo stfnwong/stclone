@@ -1,6 +1,10 @@
 # Makefile for ShaderToy clone 
 #
 
+# Plain "make" builds everything. Without this the first rule in the file (an
+# object file) would be the default.
+.DEFAULT_GOAL := all
+
 # OUTPUT DIRS
 BIN_DIR=bin
 OBJ_DIR=obj
@@ -81,8 +85,8 @@ program: $(PROGRAMS)
 
 clean:
 	rm -rfv *.o $(OBJ_DIR)/*.o $(OBJ_DIR)/*.d
-	rm -fv $(BIN_DIR)/*
-	rm $(PROGRAMS)
+	rm -fv $(addprefix $(TEST_BIN_DIR)/,$(TESTS))
+	rm -fv $(PROGRAMS)
 
 print-%:
 	@echo $* = $($*)

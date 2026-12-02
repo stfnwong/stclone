@@ -56,9 +56,16 @@ $(TEST_OBJECTS): $(OBJ_DIR)/%.o : $(TEST_DIR)/%.cpp
 
 # ==== TEST TARGETS ==== #
 TESTS=test_shader
-$(TESTS): $(TEST_OBJECTS) $(OBJECTS) 
-	$(CXX) $(LDFLAGS) $(OBJECTS) $(OBJ_DIR)/$@.o\
-		-o $(TEST_BIN_DIR)/$@ $(LIBS) $(TEST_LIBS)
+TEST_BINS=$(addprefix $(TEST_BIN_DIR)/,$(TESTS))
+
+# The real target is the file in bin/, so make can tell when it is up to date
+$(TEST_BINS): $(TEST_BIN_DIR)/%: $(OBJ_DIR)/%.o $(OBJECTS)
+	$(CXX) $(LDFLAGS) $(OBJECTS) $<\
+		-o $@ $(LIBS) $(TEST_LIBS)
+
+# So that "make test_shader" still works
+.PHONY: $(TESTS)
+$(TESTS): %: $(TEST_BIN_DIR)/%
 
 
 # ==== PROGRAM TARGETS ==== #
@@ -76,7 +83,7 @@ $(PROGRAMS): $(OBJECTS) $(PROGRAM_OBJECTS)
 # Main targets 
 all : program test
 
-test: $(TESTS)
+test: $(TEST_BINS)
 
 program: $(PROGRAMS)
 
@@ -85,7 +92,7 @@ program: $(PROGRAMS)
 
 clean:
 	rm -rfv *.o $(OBJ_DIR)/*.o $(OBJ_DIR)/*.d
-	rm -fv $(addprefix $(TEST_BIN_DIR)/,$(TESTS))
+	rm -fv $(TEST_BINS)
 	rm -fv $(PROGRAMS)
 
 print-%:

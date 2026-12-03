@@ -6,6 +6,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <filesystem>
 #include <regex>
 
 #include "Pass.hpp"
@@ -123,11 +124,25 @@ void draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, 
     float input_res[3 * NUM_CHANNELS];
     for(int i = 0; i < NUM_CHANNELS; ++i)
     {
-        const Pass* src = pass.channel[i];
-        input[i] = (src) ? pass_output(*src) : 0;
+        int w = 0;
+        int h = 0;
+        input[i] = 0;
 
-        input_res[3*i + 0] = (input[i]) ? (float) src->target[0].width : 0.0f;
-        input_res[3*i + 1] = (input[i]) ? (float) src->target[0].height : 0.0f;
+        if(pass.channel[i])
+        {
+            input[i] = pass_output(*pass.channel[i]);
+            w = pass.channel[i]->target[0].width;
+            h = pass.channel[i]->target[0].height;
+        }
+        else if(pass.image[i])
+        {
+            input[i] = pass.image[i]->tex;
+            w = pass.image[i]->width;
+            h = pass.image[i]->height;
+        }
+
+        input_res[3*i + 0] = (input[i]) ? (float) w : 0.0f;
+        input_res[3*i + 1] = (input[i]) ? (float) h : 0.0f;
         input_res[3*i + 2] = (input[i]) ? 1.0f : 0.0f;
     }
 
@@ -157,17 +172,24 @@ void draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, 
  * Reads lines of the form
  *
  *     // @iChannel1 = B
+ *     // @iChannel2 = tex/noise256.png
  *
- * from a shader file, where the value is one of A, B, C, D (Buffer A-D) or none.
- * source[i] is set to 0-3 for Buffer A-D, CHANNEL_NONE, or CHANNEL_UNSET if the file
- * says nothing about channel i. Returns -1 if the file can't be read.
+ * from a shader file, where the value is one of A, B, C, D (Buffer A-D), none, or the
+ * path of an image file relative to the shader file (no spaces).
+ *
+ * source[i] is set to 0-3 for Buffer A-D, CHANNEL_NONE, CHANNEL_IMAGE (with the
+ * resolved path in image_fname[i]), or CHANNEL_UNSET if the file says nothing about
+ * channel i. Returns -1 if the file can't be read.
  */
-int read_channel_directives(const std::string& fname, int source[NUM_CHANNELS])
+int read_channel_directives(const std::string& fname, int source[NUM_CHANNELS], std::string image_fname[NUM_CHANNELS])
 {
-    static const std::regex directive(R"(^\s*//\s*@iChannel([0-9]+)\s*=?\s*(\w+))");
+    static const std::regex directive(R"(^\s*//\s*@iChannel([0-9]+)\s*=?\s*(\S+))");
 
     for(int i = 0; i < NUM_CHANNELS; ++i)
+    {
         source[i] = CHANNEL_UNSET;
+        image_fname[i].clear();
+    }
 
     std::ifstream file(fname);
     if(!file.is_open())
@@ -198,8 +220,11 @@ int read_channel_directives(const std::string& fname, int source[NUM_CHANNELS])
         else if(value.size() == 1 && value[0] >= 'A' && value[0] < 'A' + NUM_CHANNELS)
             source[channel] = value[0] - 'A';
         else
-            std::cerr << "[" << __func__ << "] " << fname << ":" << line_num
-                << " expected A-D or none, got '" << value << "'" << std::endl;
+        {
+            source[channel] = CHANNEL_IMAGE;
+            std::filesystem::path dir = std::filesystem::path(fname).parent_path();
+            image_fname[channel] = (dir / value).lexically_normal().string();
+        }
     }
 
     return 0;

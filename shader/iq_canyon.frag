@@ -1,6 +1,12 @@
 // Created by inigo quilez - iq/2014
 // License Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported License.
 
+// stclone: iChannel2 is the noise texture for noise1(). The original used other
+// textures on iChannel0 and iChannel1, noise stands in for them here.
+// @iChannel0 = tex/noise256.png
+// @iChannel1 = tex/noise256.png
+// @iChannel2 = tex/noise256.png
+
 //-----------------------------------------------------------------------------------
 
 #define LOWDETAIL

@@ -7,12 +7,14 @@
 #include <iostream>
 #include <string>
 #include <chrono>
+#include <map>
 // GL stuff
 #include <GL/glew.h>
 #include <SDL2/SDL.h>
 // input args
 #include <getopt.h>
 
+#include "Image.hpp"
 #include "Mouse.hpp"
 #include "Pass.hpp"
 #include "Shader.hpp"
@@ -22,6 +24,9 @@
 // Passes, drawn in the order Buffer A-D, Image. A buffer is in use if it is offscreen.
 Pass buffers[NUM_BUFFERS];
 Pass image;
+
+// Image files used as channel inputs, keyed by path. Reloaded by reload_shaders().
+std::map<std::string, ImageTexture> images;
 
 
 /*
@@ -38,14 +43,47 @@ void render(float time_now, float time_diff, const Mouse& mouse, int frame, int 
 }
 
 /*
+ * get_image()
+ * Loads an image the first time it is asked for. Returns null if it can't be loaded.
+ */
+const ImageTexture* get_image(const std::string& fname)
+{
+    auto it = images.find(fname);
+    if(it == images.end())
+    {
+        ImageTexture img;
+        if(!load_image_texture(img, fname))
+            return nullptr;
+
+        std::cout << "Loaded image [" << fname << "] " << img.width << "x" << img.height << std::endl;
+        it = images.emplace(fname, img).first;
+    }
+
+    return &it->second;
+}
+
+/*
+ * clear_images()
+ * Every pass must have its channels reassigned afterwards, as this invalidates
+ * the pointers in Pass::image.
+ */
+void clear_images(void)
+{
+    for(auto& entry : images)
+        destroy_image_texture(entry.second);
+    images.clear();
+}
+
+/*
  * assign_channels()
  * By default iChannel<i> reads Buffer <i> if it is in use. "// @iChannel<i> = X"
- * lines in the shader file override that.
+ * lines in the shader file override that, where X is A-D, none, or an image file.
  */
 void assign_channels(Pass& pass, const std::string& frag_fname)
 {
     int source[NUM_CHANNELS];
-    read_channel_directives(frag_fname, source);
+    std::string image_fname[NUM_CHANNELS];
+    read_channel_directives(frag_fname, source, image_fname);
 
     for(int i = 0; i < NUM_CHANNELS; ++i)
     {
@@ -61,6 +99,7 @@ void assign_channels(Pass& pass, const std::string& frag_fname)
         }
 
         pass.channel[i] = (src >= 0) ? &buffers[src] : nullptr;
+        pass.image[i]   = (src == CHANNEL_IMAGE) ? get_image(image_fname[i]) : nullptr;
     }
 }
 
@@ -72,6 +111,9 @@ void assign_channels(Pass& pass, const std::string& frag_fname)
 int reload_shaders(const Args& args)
 {
     int status = 0;
+
+    // reloaded as the passes ask for them, so edited images are picked up too
+    clear_images();
 
     std::cout << "Using vertex shader [" << args.vert_shader_fname << "]" << std::endl;
     if(!args.common_fname.empty())
@@ -134,7 +176,8 @@ int main(int argc, char* argv[])
             case 'h':
                 std::cout << "Usage: " << argv[0] << " [-W width] [-H height] [-a buf_a.frag] [-b buf_b.frag] [-c buf_c.frag] [-d buf_d.frag] [-C common.glsl] [shader.frag]" << std::endl;
                 std::cout << "  iChannel<i> reads Buffer <i> by default. Override with a line like" << std::endl;
-                std::cout << "  '// @iChannel0 = B' (A-D or none) in the shader file." << std::endl;
+                std::cout << "  '// @iChannel0 = B' in the shader file. The value is A-D, none, or an" << std::endl;
+                std::cout << "  image file path relative to the shader file." << std::endl;
                 std::cout << "  -C code is added to every Shadertoy style (no #version) pass. In compile" << std::endl;
                 std::cout << "  errors, '1:N' is line N of the common file and '0:N' line N of the pass." << std::endl;
                 exit(0);

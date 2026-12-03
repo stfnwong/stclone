@@ -75,7 +75,22 @@ By default `iChannel<i>` reads Buffer `<i>` in every pass (A on 0, B on 1, ...) 
 // @iChannel3 = none
 ```
 
-The value is a buffer letter, `none`, or an image file (PNG, JPG, BMP, TGA, ...) relative to the shader file. Images are sampled like Shadertoy's defaults: mipmapped, repeating and flipped so `v = 0` is the bottom of the image. Ordinary comments such as `// iChannel0: noise` are ignored, as only lines with the `@` count.
+The value is a buffer letter, `none`, or an image file (PNG, JPG, BMP, TGA, ...) relative to the shader file. Ordinary comments such as `// iChannel0: noise` are ignored, as only lines with the `@` count.
+
+The value can be followed by sampler options, as in Shadertoy's channel settings:
+
+```glsl
+// @iChannel0 = tex/pixels8.png filter=nearest wrap=clamp vflip=false
+// @iChannel1 = A filter=mipmap
+```
+
+| Option | Values | Default for images | Default for buffers |
+|---|---|---|---|
+| `filter` | `nearest`, `linear`, `mipmap` | `mipmap` | `linear` |
+| `wrap` | `clamp`, `repeat` | `repeat` | `clamp` |
+| `vflip` | `true`, `false` | `true` (`v = 0` is the bottom of the image) | (images only) |
+
+The options belong to the channel, not the input, so two passes can read the same buffer or image with different settings. `shader/st_sampler.frag` shows the difference.
 
 Reading a buffer gives:
 - an earlier pass (e.g. B reading A): its output from this frame
@@ -92,6 +107,7 @@ so a buffer can read its own previous frame for feedback effects as it would on 
 | `./stclone shader/st_default.frag` | Shadertoy's default shader, unmodified |
 | `./stclone shader/st_mouse.frag` | Shows the parts of `iMouse` |
 | `./stclone shader/st_image.frag` | An image channel (`shader/tex/orient.png`) |
+| `./stclone shader/st_sampler.frag` | Sampler options: nearest vs linear, repeat vs clamp, vflip |
 | `./stclone -a shader/st_trail_buf_a.frag shader/st_trail_image.frag` | Buffer reading its own previous frame (drag to paint) |
 | `./stclone -a shader/st_trail_buf_a.frag -b shader/st_glow_buf_b.frag shader/st_glow_image.frag` | Two buffers, and channel overrides |
 | `./stclone -C shader/st_palette_common.glsl -a shader/st_palette_buf_a.frag shader/st_palette_image.frag` | Common code shared by two passes |
@@ -101,4 +117,5 @@ so a buffer can read its own previous frame for feedback effects as it would on 
 ### Textures
 `tools/gen_textures.py` regenerates the test textures in `shader/tex` (standard library only):
 - `orient.png`: coloured quadrants, for checking that images aren't flipped
+- `pixels8.png`: an 8x8 checkerboard with coloured corners, for seeing sampler options
 - `noise256.png`: RGBA noise where `R(t) == G(t + (37, 17))`, as used by the common "3D noise from a 2D texture" trick

@@ -69,7 +69,7 @@ $(TESTS): %: $(TEST_BIN_DIR)/%
 
 
 # ==== PROGRAM TARGETS ==== #
-PROGRAMS=stclone rtt
+PROGRAMS=stclone
 PROGRAM_SOURCES = $(wildcard $(PROGRAM_DIR)/*.cpp)
 PROGRAM_OBJECTS = $(PROGRAM_SOURCES:$(PROGRAM_DIR)/%.cpp=$(OBJ_DIR)/%.o)
 

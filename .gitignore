@@ -22,5 +22,3 @@ compile_commands.json
 
 # Ignore the program binaries
 stclone
-# This one is the render-to-texture prototype
-rtt

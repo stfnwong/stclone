@@ -1,5 +1,6 @@
 /*
- * Image pass for render to texture test. Displays Buffer A.
+ * Image pass of a native (#version) multipass example. Displays Buffer A.
+ * Run with: ./stclone -a shader/feedback_buf_a.frag shader/feedback_image.frag
  */
 
 #version 330 core

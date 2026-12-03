@@ -1,7 +1,104 @@
 ## STCLONE
-A clone of Shadertoy, for me to learn more about shaders. It runs GLSL shaders. Includes the default shader from shadertoy.
+A clone of Shadertoy, for me to learn more about shaders. It runs GLSL fragment shaders in a native window, including multipass shaders with Buffers A-D, the Common tab and image textures. Shaders copied from Shadertoy run unmodified.
 
 ### Requirements
 - SDL2
 - GLEW
-- Tests use [catch2](https://github.com/catchorg/Catch2).
+- OpenGL 3.3 and a C++17 compiler
+- Tests use [catch2](https://github.com/catchorg/Catch2) (included in `test/catch`).
+- Images are loaded with [stb_image](https://github.com/nothings/stb) (included in `src/external`).
+
+### Building
+```
+make            # builds ./stclone and bin/test_shader
+make stclone    # just the program
+make clean
+```
+
+### Running
+```
+./stclone [-W width] [-H height] [-a buf_a.frag] [-b buf_b.frag] [-c buf_c.frag] [-d buf_d.frag] [-C common.glsl] [shader.frag]
+```
+`shader.frag` is the Image pass drawn to the window. It defaults to `shader/default.frag`. Paths are relative to the current directory (so run from the repo root).
+
+| Key | Action |
+|---|---|
+| `r` | Reload every shader, the common file and any images. If they all load buffers are cleared and the frame count restarts at 0 |
+| `p` | Pause |
+
+`r` keeps the old program for any pass that fails to compile - this prevents a typo from killing the window.
+
+### Two kinds of shader
+
+**Shadertoy style.** A fragment shader with no `#version` line that defines `mainImage()` is wrapped automatically, so the usual Shadertoy names work: `iTime`, `iTimeDelta`, `iFrame`, `iFrameRate`, `iResolution`, `iMouse`, `iChannel0-3` and `iChannelResolution`. `iDate`, `iSampleRate` and `iChannelTime` aren't supported, and a shader that uses them fails to compile. Compile errors report line numbers in your file.
+
+```glsl
+void mainImage( out vec4 fragColor, in vec2 fragCoord )
+{
+    vec2 uv = fragCoord / iResolution.xy;
+    fragColor = vec4(0.5 + 0.5 * cos(iTime + uv.xyx + vec3(0, 2, 4)), 1.0);
+}
+```
+
+**Native.** A shader with a `#version` line is compiled as-is and declares the uniforms it needs (see `shader/default.frag`):
+
+| Uniform | Type | |
+|---|---|---|
+| `i_time` | `float` | Seconds since start |
+| `i_time_delta` | `float` | Seconds since the last frame |
+| `i_frame` | `int` | Frame number, 0 after start and after `r` |
+| `i_resolution` | `vec2` | Size of the pass's output in pixels |
+| `i_mouse` | `vec4` | `xy` cursor position, `zw` click position while the left button is held (0 otherwise). Window coordinates, y down |
+| `i_channel0` - `i_channel3` | `sampler2D` | Channel inputs |
+| `i_channel_resolution[4]` | `vec3` | Size of each channel input |
+
+The vertex shader (`shader/default.vert`) passes the clip space position to the fragment shader as `position_out`. `gl_FragCoord.xy` gives the pixel coordinate directly.
+
+### iMouse
+`iMouse` follows Shadertoy's rules (y up):
+- `xy`: cursor position, only updated while the left button is held
+- `abs(zw)`: position of the last click
+- `z > 0` while the button is held, negative after release
+- `w > 0` only on the frame of the click
+
+`shader/st_mouse.frag` draws each of these.
+
+### Buffers and channels
+`-a` to `-d` add Buffers A-D. Each frame they run in the order A, B, C, D, then the Image pass. A buffer is a floating point (RGBA32F) texture the size of the window. It keeps its contents between frames.
+
+By default `iChannel<i>` reads Buffer `<i>` in every pass (A on 0, B on 1, ...) if that buffer is loaded, and is black otherwise. Override that with lines like these anywhere in a shader file:
+
+```glsl
+// @iChannel0 = B
+// @iChannel1 = A
+// @iChannel2 = tex/noise256.png
+// @iChannel3 = none
+```
+
+The value is a buffer letter, `none`, or an image file (PNG, JPG, BMP, TGA, ...) relative to the shader file. Images are sampled like Shadertoy's defaults: mipmapped, repeating and flipped so `v = 0` is the bottom of the image. Ordinary comments such as `// iChannel0: noise` are ignored, as only lines with the `@` count.
+
+Reading a buffer gives:
+- an earlier pass (e.g. B reading A): its output from this frame
+- the same pass, or a later one: its output from the previous frame
+
+so a buffer can read its own previous frame for feedback effects as it would on Shadertoy.
+
+### Common
+`-C common.glsl` is the Common tab: code added to the start of every Shadertoy style pass (not native ones). In compile errors `1:N` is line N of the common file and `0:N` is line N of the pass.
+
+### Examples
+| Command | |
+|---|---|
+| `./stclone shader/st_default.frag` | Shadertoy's default shader, unmodified |
+| `./stclone shader/st_mouse.frag` | Shows the parts of `iMouse` |
+| `./stclone shader/st_image.frag` | An image channel (`shader/tex/orient.png`) |
+| `./stclone -a shader/st_trail_buf_a.frag shader/st_trail_image.frag` | Buffer reading its own previous frame (drag to paint) |
+| `./stclone -a shader/st_trail_buf_a.frag -b shader/st_glow_buf_b.frag shader/st_glow_image.frag` | Two buffers, and channel overrides |
+| `./stclone -C shader/st_palette_common.glsl -a shader/st_palette_buf_a.frag shader/st_palette_image.frag` | Common code shared by two passes |
+| `./stclone -a shader/feedback_buf_a.frag shader/feedback_image.frag` | Feedback with native shaders |
+| `./stclone shader/iq_canyon.frag` | iq's Canyon, using generated noise |
+
+### Textures
+`tools/gen_textures.py` regenerates the test textures in `shader/tex` (standard library only):
+- `orient.png`: coloured quadrants, for checking that images aren't flipped
+- `noise256.png`: RGBA noise where `R(t) == G(t + (37, 17))`, as used by the common "3D noise from a 2D texture" trick

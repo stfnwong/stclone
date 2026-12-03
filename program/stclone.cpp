@@ -45,18 +45,21 @@ void render(float time_now, float time_diff, const Mouse& mouse, int frame, int 
 /*
  * get_image()
  * Loads an image the first time it is asked for. Returns null if it can't be loaded.
+ * Flipping happens at load time, so a flipped and an unflipped copy are separate entries.
  */
-const ImageTexture* get_image(const std::string& fname)
+const ImageTexture* get_image(const std::string& fname, bool vflip)
 {
-    auto it = images.find(fname);
+    const std::string key = (vflip) ? fname : fname + " (vflip=false)";
+
+    auto it = images.find(key);
     if(it == images.end())
     {
         ImageTexture img;
-        if(!load_image_texture(img, fname))
+        if(!load_image_texture(img, fname, vflip))
             return nullptr;
 
-        std::cout << "Loaded image [" << fname << "] " << img.width << "x" << img.height << std::endl;
-        it = images.emplace(fname, img).first;
+        std::cout << "Loaded image [" << key << "] " << img.width << "x" << img.height << std::endl;
+        it = images.emplace(key, img).first;
     }
 
     return &it->second;
@@ -77,17 +80,19 @@ void clear_images(void)
 /*
  * assign_channels()
  * By default iChannel<i> reads Buffer <i> if it is in use. "// @iChannel<i> = X"
- * lines in the shader file override that, where X is A-D, none, or an image file.
+ * lines in the shader file override that, where X is A-D, none, or an image file,
+ * optionally followed by sampler options. Options not given take Shadertoy's
+ * defaults for that kind of input.
  */
 void assign_channels(Pass& pass, const std::string& frag_fname)
 {
-    int source[NUM_CHANNELS];
-    std::string image_fname[NUM_CHANNELS];
-    read_channel_directives(frag_fname, source, image_fname);
+    ChannelDirective directives[NUM_CHANNELS];
+    read_channel_directives(frag_fname, directives);
 
     for(int i = 0; i < NUM_CHANNELS; ++i)
     {
-        int src = source[i];
+        const ChannelDirective& d = directives[i];
+        int src = d.source;
         if(src == CHANNEL_UNSET)
             src = (i < NUM_BUFFERS && buffers[i].offscreen) ? i : CHANNEL_NONE;
 
@@ -98,8 +103,17 @@ void assign_channels(Pass& pass, const std::string& frag_fname)
             src = CHANNEL_NONE;
         }
 
+        SamplerOptions opts = (src == CHANNEL_IMAGE) ? default_image_options() : default_buffer_options();
+        if(d.has_filter)
+            opts.filter = d.options.filter;
+        if(d.has_wrap)
+            opts.wrap = d.options.wrap;
+        if(d.has_vflip && src == CHANNEL_IMAGE)
+            opts.vflip = d.options.vflip;
+
         pass.channel[i] = (src >= 0) ? &buffers[src] : nullptr;
-        pass.image[i]   = (src == CHANNEL_IMAGE) ? get_image(image_fname[i]) : nullptr;
+        pass.image[i]   = (src == CHANNEL_IMAGE) ? get_image(d.image_fname, opts.vflip) : nullptr;
+        pass.sampler[i] = opts;
     }
 }
 
@@ -177,7 +191,8 @@ int main(int argc, char* argv[])
                 std::cout << "Usage: " << argv[0] << " [-W width] [-H height] [-a buf_a.frag] [-b buf_b.frag] [-c buf_c.frag] [-d buf_d.frag] [-C common.glsl] [shader.frag]" << std::endl;
                 std::cout << "  iChannel<i> reads Buffer <i> by default. Override with a line like" << std::endl;
                 std::cout << "  '// @iChannel0 = B' in the shader file. The value is A-D, none, or an" << std::endl;
-                std::cout << "  image file path relative to the shader file." << std::endl;
+                std::cout << "  image file path relative to the shader file, optionally followed by" << std::endl;
+                std::cout << "  filter=nearest|linear|mipmap wrap=clamp|repeat vflip=true|false." << std::endl;
                 std::cout << "  -C code is added to every Shadertoy style (no #version) pass. In compile" << std::endl;
                 std::cout << "  errors, '1:N' is line N of the common file and '0:N' line N of the pass." << std::endl;
                 exit(0);
@@ -299,6 +314,10 @@ int main(int argc, char* argv[])
                 std::cerr << "GL error 0x" << std::hex << err << std::dec << " on frame " << frame << std::endl;
         }
     }
+
+    // GL objects have to go before the context does
+    clear_images();
+    destroy_samplers();
 
     SDL_GL_DeleteContext(gl_ctx);
     destroy_window(window);

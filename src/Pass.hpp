@@ -13,6 +13,7 @@
 #include "Image.hpp"
 #include "Mouse.hpp"
 #include "RenderTarget.hpp"
+#include "Sampler.hpp"
 #include "Shader.hpp"
 
 
@@ -41,6 +42,7 @@ struct ShaderUniforms
  * channel[i] is the pass whose output is bound to i_channel<i>. It may be this pass, in
  * which case the shader sees its own output from the previous frame. If channel[i] is
  * null, image[i] is used instead, and if both are null the channel samples as black.
+ * sampler[i] sets how the channel is filtered and wrapped.
  */
 struct Pass
 {
@@ -51,6 +53,7 @@ struct Pass
     int cur = 0;                        // index of the target written next
     const Pass* channel[NUM_CHANNELS] = {nullptr, nullptr, nullptr, nullptr};
     const ImageTexture* image[NUM_CHANNELS] = {nullptr, nullptr, nullptr, nullptr};
+    SamplerOptions sampler[NUM_CHANNELS];
 };
 
 int load_pass_shader(Shader& shader, ShaderUniforms& uniforms, const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname = "");
@@ -67,7 +70,23 @@ constexpr int CHANNEL_UNSET = -2;       // no directive for this channel
 constexpr int CHANNEL_NONE  = -1;       // directive says "none"
 constexpr int CHANNEL_IMAGE = -3;       // directive gives an image file
 
-int    read_channel_directives(const std::string& fname, int source[NUM_CHANNELS], std::string image_fname[NUM_CHANNELS]);
+/*
+ * ChannelDirective
+ * What a "// @iChannel<i> = X option=value ..." line says. Options the line doesn't
+ * give are left unset (has_* false), so the defaults for the kind of input apply.
+ */
+struct ChannelDirective
+{
+    int source = CHANNEL_UNSET;         // 0-3 for Buffer A-D, or CHANNEL_*
+    std::string image_fname;            // resolved path, for CHANNEL_IMAGE
+
+    bool has_filter = false;
+    bool has_wrap   = false;
+    bool has_vflip  = false;
+    SamplerOptions options;
+};
+
+int    read_channel_directives(const std::string& fname, ChannelDirective directives[NUM_CHANNELS]);
 void   draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, int frame, int win_w, int win_h);
 
 #endif /*__PASS_HPP*/

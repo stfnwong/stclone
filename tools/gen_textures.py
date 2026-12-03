@@ -9,6 +9,10 @@ orient.png
     (bottom right), as seen in an image viewer. A shader showing it with
     uv = fragCoord / iResolution.xy should look the same.
 
+pixels8.png
+    8x8 grey checkerboard with a red pixel top left, green top right and blue
+    bottom left. Small enough that filter, wrap and vflip settings are obvious.
+
 noise256.png
     256x256 RGBA noise for the "3D noise from a 2D texture" trick (e.g. iq's
     noise1() in iq_canyon.frag), which reads .yx at uv + vec2(37, 17) * z. That
@@ -61,6 +65,22 @@ def orient_rows(size=256):
     return rows
 
 
+def pixels_rows(size=8):
+    corners = {
+        (0, 0): (255, 0, 0, 255),               # top left
+        (size - 1, 0): (0, 255, 0, 255),        # top right
+        (0, size - 1): (0, 0, 255, 255),        # bottom left
+    }
+    rows = []
+    for y in range(size):
+        row = bytearray()
+        for x in range(size):
+            grey = 200 if (x + y) % 2 == 0 else 80
+            row.extend(corners.get((x, y), (grey, grey, grey, 255)))
+        rows.append(bytes(row))
+    return rows
+
+
 def noise_rows(size=NOISE_SIZE, offset=NOISE_OFFSET, seed=1234):
     rng = random.Random(seed)
     g = [[rng.randrange(256) for _ in range(size)] for _ in range(size)]
@@ -81,6 +101,7 @@ if __name__ == "__main__":
 
     for name, size, rows in (
         ("orient.png", 256, orient_rows()),
+        ("pixels8.png", 8, pixels_rows()),
         ("noise256.png", NOISE_SIZE, noise_rows()),
     ):
         fname = os.path.normpath(os.path.join(OUT_DIR, name))

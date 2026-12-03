@@ -21,7 +21,7 @@ struct ImageTexture
     int height = 0;
 };
 
-bool load_image_texture(ImageTexture& img, const std::string& fname);
+bool load_image_texture(ImageTexture& img, const std::string& fname, bool vflip = true);
 void destroy_image_texture(ImageTexture& img);
 
 #endif /*__IMAGE_HPP*/

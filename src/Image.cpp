@@ -12,15 +12,16 @@
 
 /*
  * load_image_texture()
- * Loads any format stb_image supports (PNG, JPG, BMP, TGA, ...) as RGBA8, with the
- * same defaults as a Shadertoy texture input: flipped vertically so the bottom row
- * of the image is at v = 0, mipmapped, and repeating.
+ * Loads any format stb_image supports (PNG, JPG, BMP, TGA, ...) as RGBA8, with
+ * mipmaps. With vflip (Shadertoy's default) the bottom row of the image is at v = 0.
+ * The filter and wrap set here are Shadertoy's defaults, but a channel's sampler
+ * object overrides them.
  */
-bool load_image_texture(ImageTexture& img, const std::string& fname)
+bool load_image_texture(ImageTexture& img, const std::string& fname, bool vflip)
 {
     int width, height, num_channels;
 
-    stbi_set_flip_vertically_on_load(1);
+    stbi_set_flip_vertically_on_load(vflip ? 1 : 0);
     unsigned char* data = stbi_load(fname.c_str(), &width, &height, &num_channels, 4);
     if(!data)
     {

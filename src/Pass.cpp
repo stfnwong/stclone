@@ -8,6 +8,7 @@
 #include <fstream>
 #include <filesystem>
 #include <regex>
+#include <sstream>
 
 #include "Pass.hpp"
 
@@ -141,6 +142,14 @@ void draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, 
             h = pass.image[i]->height;
         }
 
+        // A buffer is only rendered at level 0, so its mip chain is rebuilt each time a
+        // channel reads it with mipmap filtering. Images get mipmaps when loaded.
+        if(pass.channel[i] && input[i] && pass.sampler[i].filter == Filter::MIPMAP)
+        {
+            glBindTexture(GL_TEXTURE_2D, input[i]);
+            glGenerateMipmap(GL_TEXTURE_2D);
+        }
+
         input_res[3*i + 0] = (input[i]) ? (float) w : 0.0f;
         input_res[3*i + 1] = (input[i]) ? (float) h : 0.0f;
         input_res[3*i + 2] = (input[i]) ? 1.0f : 0.0f;
@@ -153,10 +162,12 @@ void draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, 
 
     // i_channel<i> samples from texture unit i. Unused channels get texture 0, which
     // samples as black, rather than defaulting to unit 0 and aliasing i_channel0.
+    // The sampler object on each unit overrides the texture's own filter and wrap.
     for(int i = 0; i < NUM_CHANNELS; ++i)
     {
         glActiveTexture(GL_TEXTURE0 + i);
         glBindTexture(GL_TEXTURE_2D, input[i]);
+        glBindSampler(i, (input[i]) ? get_sampler(pass.sampler[i].filter, pass.sampler[i].wrap) : 0);
         glUniform1i(pass.uniforms.i_channel[i], i);
     }
     glUniform3fv(pass.uniforms.i_channel_resolution, NUM_CHANNELS, input_res);
@@ -168,28 +179,56 @@ void draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, 
 }
 
 /*
+ * parse_channel_option()
+ * One "key=value" token after the channel's value. Returns false if it isn't valid.
+ */
+static bool parse_channel_option(const std::string& token, ChannelDirective& d)
+{
+    size_t eq = token.find('=');
+    if(eq == std::string::npos)
+        return false;
+
+    std::string key   = token.substr(0, eq);
+    std::string value = token.substr(eq + 1);
+
+    if(key == "filter" && parse_filter(value, d.options.filter))
+        d.has_filter = true;
+    else if(key == "wrap" && parse_wrap(value, d.options.wrap))
+        d.has_wrap = true;
+    else if(key == "vflip" && (value == "true" || value == "false"))
+    {
+        d.options.vflip = (value == "true");
+        d.has_vflip = true;
+    }
+    else
+        return false;
+
+    return true;
+}
+
+/*
  * read_channel_directives()
  * Reads lines of the form
  *
  *     // @iChannel1 = B
- *     // @iChannel2 = tex/noise256.png
+ *     // @iChannel2 = tex/noise256.png filter=nearest wrap=clamp vflip=false
  *
- * from a shader file, where the value is one of A, B, C, D (Buffer A-D), none, or the
- * path of an image file relative to the shader file (no spaces).
+ * from a shader file. The value is one of A, B, C, D (Buffer A-D), none, or the path
+ * of an image file relative to the shader file (no spaces). It may be followed by
  *
- * source[i] is set to 0-3 for Buffer A-D, CHANNEL_NONE, CHANNEL_IMAGE (with the
- * resolved path in image_fname[i]), or CHANNEL_UNSET if the file says nothing about
- * channel i. Returns -1 if the file can't be read.
+ *     filter=nearest|linear|mipmap
+ *     wrap=clamp|repeat
+ *     vflip=true|false             (images only)
+ *
+ * Channels the file says nothing about are left with source CHANNEL_UNSET.
+ * Returns -1 if the file can't be read.
  */
-int read_channel_directives(const std::string& fname, int source[NUM_CHANNELS], std::string image_fname[NUM_CHANNELS])
+int read_channel_directives(const std::string& fname, ChannelDirective directives[NUM_CHANNELS])
 {
-    static const std::regex directive(R"(^\s*//\s*@iChannel([0-9]+)\s*=?\s*(\S+))");
+    static const std::regex directive(R"(^\s*//\s*@iChannel([0-9]+)\s*=?\s*(\S+)(.*))");
 
     for(int i = 0; i < NUM_CHANNELS; ++i)
-    {
-        source[i] = CHANNEL_UNSET;
-        image_fname[i].clear();
-    }
+        directives[i] = ChannelDirective();
 
     std::ifstream file(fname);
     if(!file.is_open())
@@ -215,16 +254,34 @@ int read_channel_directives(const std::string& fname, int source[NUM_CHANNELS], 
             continue;
         }
 
+        ChannelDirective d;
+
         if(value == "none")
-            source[channel] = CHANNEL_NONE;
+            d.source = CHANNEL_NONE;
         else if(value.size() == 1 && value[0] >= 'A' && value[0] < 'A' + NUM_CHANNELS)
-            source[channel] = value[0] - 'A';
+            d.source = value[0] - 'A';
         else
         {
-            source[channel] = CHANNEL_IMAGE;
+            d.source = CHANNEL_IMAGE;
             std::filesystem::path dir = std::filesystem::path(fname).parent_path();
-            image_fname[channel] = (dir / value).lexically_normal().string();
+            d.image_fname = (dir / value).lexically_normal().string();
         }
+
+        std::istringstream options(match[3].str());
+        std::string token;
+        while(options >> token)
+        {
+            if(!parse_channel_option(token, d))
+                std::cerr << "[" << __func__ << "] " << fname << ":" << line_num
+                    << " ignoring unknown option '" << token << "' (expected filter=nearest|linear|mipmap,"
+                    << " wrap=clamp|repeat or vflip=true|false)" << std::endl;
+        }
+
+        if(d.has_vflip && d.source != CHANNEL_IMAGE)
+            std::cerr << "[" << __func__ << "] " << fname << ":" << line_num
+                << " vflip only applies to images, ignoring it" << std::endl;
+
+        directives[channel] = d;
     }
 
     return 0;

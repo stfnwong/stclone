@@ -28,6 +28,7 @@ int load_pass_shader(Shader& shader, ShaderUniforms& uniforms, const std::string
     uniforms.i_time_delta = shader.getUniform("i_time_delta");
     uniforms.i_resolution = shader.getUniform("i_resolution");
     uniforms.i_mouse      = shader.getUniform("i_mouse");
+    uniforms.i_mouse_st   = shader.getUniform("i_mouse_st");
     uniforms.i_frame      = shader.getUniform("i_frame");
     for(int i = 0; i < NUM_CHANNELS; ++i)
         uniforms.i_channel[i] = shader.getUniform("i_channel" + std::to_string(i));
@@ -40,12 +41,13 @@ int load_pass_shader(Shader& shader, ShaderUniforms& uniforms, const std::string
  * set_common_uniforms()
  * Uniforms belong to a program, so this must be called after each use()
  */
-void set_common_uniforms(const ShaderUniforms& uniforms, float time_now, float time_diff, const float* mouse, int frame, int width, int height)
+void set_common_uniforms(const ShaderUniforms& uniforms, float time_now, float time_diff, const Mouse& mouse, int frame, int width, int height)
 {
     glUniform1f(uniforms.i_time, time_now);
     glUniform1f(uniforms.i_time_delta, time_diff);
     glUniform2f(uniforms.i_resolution, (float) width, (float) height);
-    glUniform4fv(uniforms.i_mouse, 1, mouse);
+    glUniform4fv(uniforms.i_mouse, 1, mouse.native);
+    glUniform4fv(uniforms.i_mouse_st, 1, mouse.shadertoy);
     glUniform1i(uniforms.i_frame, frame);
 }
 
@@ -103,7 +105,7 @@ GLuint pass_output(const Pass& pass)
 /*
  * draw_pass()
  */
-void draw_pass(Pass& pass, float time_now, float time_diff, const float* mouse, int frame, int win_w, int win_h)
+void draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, int frame, int win_w, int win_h)
 {
     GLuint fbo  = 0;
     int width   = win_w;

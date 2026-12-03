@@ -17,7 +17,7 @@ static const char* shadertoy_header = R"(#version 330 core
 uniform float i_time;
 uniform float i_time_delta;
 uniform vec2  i_resolution;
-uniform vec4  i_mouse;
+uniform vec4  i_mouse_st;       // already in Shadertoy form, see Mouse.hpp
 uniform int   i_frame;
 uniform sampler2D i_channel0;
 uniform sampler2D i_channel1;
@@ -38,9 +38,7 @@ out vec4 _st_frag_color;
 #define iChannel3           i_channel3
 #define iChannelResolution  i_channel_resolution
 
-// SDL mouse y is top-down, Shadertoy is bottom-up. zw is the click position while
-// the button is held, 0 otherwise.
-#define iMouse vec4(i_mouse.x, i_resolution.y - i_mouse.y, i_mouse.z, (i_mouse.w > 0.0) ? i_resolution.y - i_mouse.w : 0.0)
+#define iMouse              i_mouse_st
 
 )";
 

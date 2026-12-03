@@ -10,6 +10,7 @@
 #include <string>
 #include <GL/glew.h>
 
+#include "Mouse.hpp"
 #include "RenderTarget.hpp"
 #include "Shader.hpp"
 
@@ -25,6 +26,7 @@ struct ShaderUniforms
     GLint i_time_delta;
     GLint i_resolution;
     GLint i_mouse;
+    GLint i_mouse_st;               // Shadertoy iMouse
     GLint i_frame;
     GLint i_channel[NUM_CHANNELS];
     GLint i_channel_resolution;
@@ -49,7 +51,7 @@ struct Pass
 };
 
 int load_pass_shader(Shader& shader, ShaderUniforms& uniforms, const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname = "");
-void set_common_uniforms(const ShaderUniforms& uniforms, float time_now, float time_diff, const float* mouse, int frame, int width, int height);
+void set_common_uniforms(const ShaderUniforms& uniforms, float time_now, float time_diff, const Mouse& mouse, int frame, int width, int height);
 
 
 int    load_pass(Pass& pass, const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname = "");
@@ -62,6 +64,6 @@ constexpr int CHANNEL_UNSET = -2;       // no directive for this channel
 constexpr int CHANNEL_NONE  = -1;       // directive says "none"
 
 int    read_channel_directives(const std::string& fname, int source[NUM_CHANNELS]);
-void   draw_pass(Pass& pass, float time_now, float time_diff, const float* mouse, int frame, int win_w, int win_h);
+void   draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, int frame, int win_w, int win_h);
 
 #endif /*__PASS_HPP*/

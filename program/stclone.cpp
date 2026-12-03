@@ -13,6 +13,7 @@
 // input args
 #include <getopt.h>
 
+#include "Mouse.hpp"
 #include "Pass.hpp"
 #include "Shader.hpp"
 #include "Util.hpp"
@@ -26,7 +27,7 @@ Pass image;
 /*
  * render()
  */
-void render(float time_now, float time_diff, const float* mouse, int frame, int width, int height)
+void render(float time_now, float time_diff, const Mouse& mouse, int frame, int width, int height)
 {
     for(int b = 0; b < NUM_BUFFERS; ++b)
     {
@@ -194,7 +195,7 @@ int main(int argc, char* argv[])
     int frame = 0;
     auto start = std::chrono::high_resolution_clock::now();
     auto prev = start;
-    float mouse[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    Mouse mouse;
 
     while(running)
     {
@@ -206,23 +207,16 @@ int main(int argc, char* argv[])
             {
                 case SDL_MOUSEBUTTONDOWN:
                     if(event.button.button == SDL_BUTTON_LEFT)
-                    {
-                        mouse[2] = mouse[0];
-                        mouse[3] = mouse[1];
-                    }
+                        mouse_button_down(mouse, event.button.x, event.button.y, args.height);
                     break;
 
                 case SDL_MOUSEBUTTONUP:
                     if(event.button.button == SDL_BUTTON_LEFT)
-                    {
-                        mouse[2] = 0.0f;
-                        mouse[3] = 0.0f;
-                    }
+                        mouse_button_up(mouse);
                     break;
 
                 case SDL_MOUSEMOTION:
-                    mouse[0] = event.motion.x;
-                    mouse[1] = event.motion.y;
+                    mouse_motion(mouse, event.motion.x, event.motion.y, args.height);
                     break;
 
                 case SDL_KEYDOWN:
@@ -254,6 +248,7 @@ int main(int argc, char* argv[])
             prev = now;
             render(now_time, diff, mouse, frame, args.width, args.height);
             SDL_GL_SwapWindow(window);
+            mouse_end_frame(mouse);
             frame++;
 
             GLenum err = glGetError();

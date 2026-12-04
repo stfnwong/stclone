@@ -6,29 +6,35 @@
 // Use a noise texture 
 // @iChannel0 = tex/noise256.png
 
-int CAM_RAY_STEPS = 64;
-int SHAD_RAY_STEPS = 16;
-float MAX_TRANSP = 0.7;
-float EXPOSURE = 10.0;
+int CAM_RAY_STEPS = 96;
+int SHAD_RAY_STEPS = 8;
+float MAX_TRANSP = 0.85;
+float EXPOSURE = 8.0;
 
 // Camera 
 vec3 cam_dir = normalize(vec3(-1, 0.0, 0.0));
 vec3 cam_pos = vec3(1.2, 0.0, 0.0);
-float focal_len = 1.1;
+float focal_len = 1.2;
+//float focal_len = 1.795;
 //float focal_len = 1.0;
 
 // Light 
-vec3 light_color = vec3(0.4, 0.72, 0.25);
+vec3 light_color = vec3(0.45, 0.72, 0.15);
+//vec3 light_color = vec3(0.25, 0.72, 0.45);
 //vec3 light_color = vec3(0.75);
 vec3 light_pos = vec3(1.0);
+// Ambient fill: light arriving equally from every direction, with no shadow ray.
+// Lifts the side of the fractal facing away from the light. Costs no extra rays.
+vec3 ambient_col = 0.25 * vec3(0.15, 0.65, 0.51);   // light_color, dimmed
 
 // Dust
-float density = 5.0;    // higher = more sparse?
-float anisotropy = 0.25;
-vec3 vol_col = vec3(0.7, 0.22, 0.3);
+//float density = 2.0;    // higher = more sparse?
+float density = 2.95;
+float anisotropy = 0.35;
+vec3 vol_col = vec3(0.7, 0.22, 0.22);
 //vec3 vol_col = vec3(0.1, 0.15, 0.21);
 
-float power = 1.1;
+float power = 0.15;
 
 
 vec3 pow_v(vec3 v, float p) { 
@@ -49,7 +55,7 @@ bool inside_shape(vec3 pos) {
 
 	for(int i = 0; i < 4; i++) {
 		r = length(z);
-		if(r > 1.25)
+		if(r > 1.4)
 			break;
 		theta = acos(z.z / r) * power;
 		phi = atan(z.y, z.x) * power;
@@ -58,7 +64,8 @@ bool inside_shape(vec3 pos) {
 	}
 
 	//return r < 1.0 && r > 0.45;
-	return r < 1.0 && r > 0.25;
+	//return r < 1.0 && r > 0.5;
+	return r < 1.0 && r > 0.5;
 }
 
 // Henyey-Greenstein analytical phase function for approximating scattering (eg: due to dust)
@@ -96,13 +103,14 @@ vec3 rotate_z(vec3 p, float angle) {
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
-	cam_dir = rotate_z(cam_dir, -iTime / 1.0);
-	cam_pos = rotate_z(cam_pos, -iTime / 1.0);
-	power = abs(cos(iTime/5.0)) * 2.0 + 2.2;
-	//power = abs(cos(iTime/5.0)) * 2.0 + 1.0;
+	cam_dir = rotate_z(cam_dir, -iTime / 2.0);
+	cam_pos = rotate_z(cam_pos, -iTime / 2.0);
+	//power = abs(cos(iTime/5.0)) * 0.75 * PI + 5.2;
+	power = abs(cos(iTime/5.0)) * 0.5 + 2.1;
+	//power = abs(cos(iTime/15.0)) * 4.0 + 3.33;
 
 	//light_pos = vec3(cos(iTime / 1.0), -sin(iTime / 1.0), cos(iTime / 1.0)) * 1.75;
-	light_pos = vec3(cos(iTime / 2.0), -sin(iTime / 2.0), cos(iTime / 1.0)) * 1.5;
+	light_pos = vec3(cos(iTime / 4.0), -sin(iTime / 2.0), cos(iTime / 3.0)) * 1.5;
 
 	vec2 uv = (fragCoord.xy - iResolution.xy / 2.0) / iResolution.y;
 
@@ -126,13 +134,14 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 	pos += head_start * dir * step_size;
 
 	for(int i = 0; i < CAM_RAY_STEPS; ++i) { 
-		if(length(light_pos - pos) < 0.05) {
-			color += 18.0 * absorption * light_color;
+		if(length(light_pos - pos) < 0.01) {
+			color += 20.0 * absorption * light_color;
 			break;
 		}
 
 		if(inside_shape(pos)) {
 			color += vol_col * absorption * light_recv(pos, head_start) * hg * step_size * density;
+			color += vol_col * absorption * ambient_col * step_size * density;
 			absorption *= pow_v(vec3(1.0) - vol_col, step_size * density);
 		}
 

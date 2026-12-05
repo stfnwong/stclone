@@ -4,30 +4,17 @@
 // Run with: ./stclone shader/terrain/image.frag
 //
 // @common  = common.glsl
-// @bufferA = buf_a.frag size=1024x1024
+// @bufferA = buf_a.frag   size=1024x1024
+// @bufferB = camera.frag  size=1x1
 // @iChannel0 = A wrap=repeat
+// @iChannel1 = B
 
-#define TERRAIN_SIZE   48.0     // world units covered by one copy of the heightmap
-#define HEIGHT_SCALE   9.0      // world height of a heightmap value of 1
 #define MAX_DIST       140.0
 #define SHOW_HEIGHTMAP 1        // 1: show Buffer A in the bottom left corner
 
 const vec3 SUN_DIR = normalize(vec3(-0.9, 0.3, 0.25));   // low, from the left of the flight path
 const vec3 SUN_COL = vec3(1.6, 1.35, 1.0);
 const vec3 FOG_COL = vec3(0.62, 0.70, 0.80);
-
-// Heightmap texel: .r height, .gb slope in texture coordinates. textureLod rather than
-// texture(): inside a loop, neighbouring pixels have taken different paths, so the
-// derivatives texture() picks a mip level from are meaningless.
-vec3 heightmap(vec2 xz)
-{
-    return textureLod(iChannel0, xz / TERRAIN_SIZE, 0.0).rgb;
-}
-
-float terrain(vec2 xz)
-{
-    return HEIGHT_SCALE * heightmap(xz).r;
-}
 
 // Normal from the slope stored in the heightmap, plus a little noise for detail
 // finer than the heightmap's texels. The noise is only used for lighting, so it costs
@@ -138,17 +125,13 @@ vec3 shade(vec3 p, vec3 rd, float t)
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
-    // Camera flies across the terrain at a cruising height, climbing over anything
-    // higher just ahead of it
-    vec2  heading = normalize(vec2(0.6, 1.0));
-    vec2  travel  = 2.5 * iTime * heading;
-    float ground  = 0.0;
-    for(int i = 0; i <= 4; ++i)
-        ground = max(ground, terrain(travel + 2.0 * float(i) * heading));
-    vec3 ro = vec3(travel.x, max(ground + 1.5, 0.55 * HEIGHT_SCALE), travel.y);
+    // Camera flies across the terrain. Its height comes from Buffer B, which eases it
+    // towards a safe height over the ground ahead, from one frame to the next.
+    vec2 travel = camera_xz(iTime);
+    vec3 ro     = vec3(travel.x, texelFetch(iChannel1, ivec2(0), 0).r, travel.y);
 
     // look along the direction of travel, or where the mouse was dragged to
-    float yaw   = atan(heading.x, heading.y);
+    float yaw   = atan(CAM_HEADING.x, CAM_HEADING.y);
     float pitch = -0.2;
     if(iMouse.z > 0.0 || iMouse.x > 0.0)
     {

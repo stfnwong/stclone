@@ -1,5 +1,6 @@
 // Common code for the terrain example: noise shared by Buffer A (which bakes the
-// heightmap) and the Image pass (which adds fine detail to the lighting).
+// heightmap) and the Image pass (which adds fine detail to the lighting), and the
+// terrain and camera path shared by Buffer B (camera height) and the Image pass.
 // Run with: ./stclone shader/terrain/image.frag
 
 // Two well mixed random uints from two uints (Jarzynski and Olano's pcg2d). A cheap
@@ -53,4 +54,33 @@ vec3 noised(vec2 p, float period)
                 + du * (u.yx * k4 + vec2(vb, vc) - va);
 
     return vec3(value, deriv);
+}
+
+
+// ---- Terrain, for the passes that read the heightmap (Buffer B and Image) ----
+
+#define TERRAIN_SIZE   48.0     // world units covered by one copy of the heightmap
+#define HEIGHT_SCALE   9.0      // world height of a heightmap value of 1
+
+// Heightmap texel: .r height, .gb slope in texture coordinates. Reads iChannel0, so
+// only call these from passes where iChannel0 is Buffer A. textureLod rather than
+// texture(): inside a loop, neighbouring pixels have taken different paths, so the
+// derivatives texture() picks a mip level from are meaningless.
+vec3 heightmap(vec2 xz)
+{
+    return textureLod(iChannel0, xz / TERRAIN_SIZE, 0.0).rgb;
+}
+
+float terrain(vec2 xz)
+{
+    return HEIGHT_SCALE * heightmap(xz).r;
+}
+
+// ---- Camera path. Buffer B works out the height, the Image pass the rest ----
+
+const vec2 CAM_HEADING = vec2(0.5144958, 0.8574929);   // normalize(vec2(0.6, 1.0))
+
+vec2 camera_xz(float time)
+{
+    return 2.5 * time * CAM_HEADING;
 }

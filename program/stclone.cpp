@@ -4,6 +4,7 @@
  * Stefan Wong 2020
  */
 
+#include <algorithm>
 #include <iostream>
 #include <string>
 #include <chrono>
@@ -122,6 +123,8 @@ void assign_channels(Pass& pass, const std::string& frag_fname)
  * pipeline_files()
  * The files to load: the command line, with "// @bufferA = ..." and "// @common = ..."
  * lines in the Image pass's file filling in whatever the command line didn't give.
+ * Buffer sizes only come from the directives, and still apply when -a etc. replace
+ * the buffer's file.
  */
 Args pipeline_files(const Args& args)
 {
@@ -133,6 +136,8 @@ Args pipeline_files(const Args& args)
     {
         if(files.buf_fname[b].empty())
             files.buf_fname[b] = directives.buf_fname[b];
+        files.buf_width[b]  = directives.buf_width[b];
+        files.buf_height[b] = directives.buf_height[b];
     }
     if(files.common_fname.empty())
         files.common_fname = directives.common_fname;
@@ -172,7 +177,10 @@ int reload_shaders(const Args& args)
         if(!buffers[b].offscreen)
             continue;
 
-        std::cout << "Using Buffer " << (char) ('A' + b) << " shader [" << files.buf_fname[b] << "]" << std::endl;
+        std::cout << "Using Buffer " << (char) ('A' + b) << " shader [" << files.buf_fname[b] << "]";
+        if(files.buf_width[b] > 0)
+            std::cout << " at " << files.buf_width[b] << "x" << files.buf_height[b];
+        std::cout << std::endl;
         if(load_pass(buffers[b], files.vert_shader_fname, files.buf_fname[b], files.common_fname) < 0)
             status = -1;
         assign_channels(buffers[b], files.buf_fname[b]);
@@ -186,9 +194,31 @@ int reload_shaders(const Args& args)
     if(status < 0)
         return status;
 
+    // Check every size first, so a bad one leaves all the buffers as they were
+    GLint max_tex = 0;
+    GLint max_viewport[2] = {0, 0};
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_tex);
+    glGetIntegerv(GL_MAX_VIEWPORT_DIMS, max_viewport);
     for(int b = 0; b < NUM_BUFFERS; ++b)
     {
-        if(buffers[b].offscreen && !create_pass_targets(buffers[b], files.width, files.height))
+        int w = files.buf_width[b];
+        int h = files.buf_height[b];
+        if(buffers[b].offscreen && w > 0 &&
+           (w > max_tex || h > max_tex || w > max_viewport[0] || h > max_viewport[1]))
+        {
+            std::cerr << "Buffer " << (char) ('A' + b) << " size " << w << "x" << h
+                << " is too big, this GPU allows up to "
+                << std::min((int) max_tex, (int) max_viewport[0]) << "x"
+                << std::min((int) max_tex, (int) max_viewport[1]) << std::endl;
+            return -1;
+        }
+    }
+
+    for(int b = 0; b < NUM_BUFFERS; ++b)
+    {
+        int w = (files.buf_width[b] > 0)  ? files.buf_width[b]  : files.width;
+        int h = (files.buf_height[b] > 0) ? files.buf_height[b] : files.height;
+        if(buffers[b].offscreen && !create_pass_targets(buffers[b], w, h))
         {
             std::cerr << "Failed to create framebuffers for Buffer " << (char) ('A' + b) << std::endl;
             return -1;
@@ -231,7 +261,8 @@ int main(int argc, char* argv[])
                 std::cout << "  errors, '1:N' is line N of the common file and '0:N' line N of the pass." << std::endl;
                 std::cout << "  Instead of -a to -d and -C, shader.frag can name its buffers and common" << std::endl;
                 std::cout << "  code with lines like '// @bufferA = buf_a.frag' and '// @common = common.glsl'," << std::endl;
-                std::cout << "  relative to shader.frag. The command line takes precedence." << std::endl;
+                std::cout << "  relative to shader.frag. The command line takes precedence. Add size=WxH" << std::endl;
+                std::cout << "  to a @buffer line to give that buffer its own size instead of the window's." << std::endl;
                 exit(0);
 
             case 'W':

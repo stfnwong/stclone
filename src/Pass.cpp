@@ -155,10 +155,19 @@ void draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, 
         input_res[3*i + 2] = (input[i]) ? 1.0f : 0.0f;
     }
 
+    // iMouse is in window pixels. Scale it to this pass's pixels, so it lines up with
+    // fragCoord in a buffer that isn't the size of the window. Scaling keeps the signs.
+    // i_mouse (native) is left in window coordinates.
+    Mouse pass_mouse = mouse;
+    float sx = (float) width / (float) win_w;
+    float sy = (float) height / (float) win_h;
+    for(int i = 0; i < 4; ++i)
+        pass_mouse.shadertoy[i] *= (i % 2 == 0) ? sx : sy;
+
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width, height);
     pass.shader.use();
-    set_common_uniforms(pass.uniforms, time_now, time_diff, mouse, frame, width, height);
+    set_common_uniforms(pass.uniforms, time_now, time_diff, pass_mouse, frame, width, height);
 
     // i_channel<i> samples from texture unit i. Unused channels get texture 0, which
     // samples as black, rather than defaulting to unit 0 and aliasing i_channel0.
@@ -297,15 +306,34 @@ int read_channel_directives(const std::string& fname, ChannelDirective directive
 }
 
 /*
+ * parse_size_option()
+ * A "size=WxH" token, with both sides positive whole numbers
+ */
+static bool parse_size_option(const std::string& token, int& w, int& h)
+{
+    static const std::regex size(R"(size=([0-9]+)x([0-9]+))");
+
+    std::smatch match;
+    if(!std::regex_match(token, match, size) || match[1].length() > 6 || match[2].length() > 6)
+        return false;
+
+    w = std::stoi(match[1].str());
+    h = std::stoi(match[2].str());
+    return w > 0 && h > 0;
+}
+
+/*
  * read_pipeline_directives()
  * Reads lines of the form
  *
  *     // @bufferA = buf_a.frag
+ *     // @bufferB = buf_b.frag size=1024x1024
  *     // @common  = common.glsl
  *
  * from a shader file, giving the files for Buffers A-D and the Common code. Paths are
- * relative to the shader file (no spaces). Anything the file doesn't mention is left
- * empty. Returns -1 if the file can't be read.
+ * relative to the shader file (no spaces). A buffer is the size of the window unless
+ * size=WxH is given. Anything the file doesn't mention is left empty.
+ * Returns -1 if the file can't be read.
  */
 int read_pipeline_directives(const std::string& fname, PipelineDirectives& directives)
 {
@@ -326,6 +354,7 @@ int read_pipeline_directives(const std::string& fname, PipelineDirectives& direc
 
         std::smatch match;
         std::string rest;
+        int buf = -1;
         if(std::regex_search(line, match, buffer))
         {
             char letter = match[1].str()[0];
@@ -335,7 +364,10 @@ int read_pipeline_directives(const std::string& fname, PipelineDirectives& direc
                     << " no such buffer '" << match[1].str() << "' (expected @bufferA to @bufferD)" << std::endl;
                 continue;
             }
-            directives.buf_fname[letter - 'A'] = resolve_relative(fname, match[2].str());
+            buf = letter - 'A';
+            directives.buf_fname[buf]  = resolve_relative(fname, match[2].str());
+            directives.buf_width[buf]  = 0;
+            directives.buf_height[buf] = 0;
             rest = match[3].str();
         }
         else if(std::regex_search(line, match, common))
@@ -349,8 +381,18 @@ int read_pipeline_directives(const std::string& fname, PipelineDirectives& direc
         std::istringstream extra(rest);
         std::string token;
         while(extra >> token)
-            std::cerr << "[" << __func__ << "] " << fname << ":" << line_num
-                << " ignoring unknown option '" << token << "'" << std::endl;
+        {
+            int w, h;
+            if(buf >= 0 && parse_size_option(token, w, h))
+            {
+                directives.buf_width[buf]  = w;
+                directives.buf_height[buf] = h;
+            }
+            else
+                std::cerr << "[" << __func__ << "] " << fname << ":" << line_num
+                    << " ignoring unknown option '" << token << "'"
+                    << ((buf >= 0) ? " (expected size=WxH, e.g. size=1024x1024)" : "") << std::endl;
+        }
     }
 
     return 0;

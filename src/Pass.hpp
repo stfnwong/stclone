@@ -91,12 +91,15 @@ int    read_channel_directives(const std::string& fname, ChannelDirective direct
 
 /*
  * PipelineDirectives
- * The files a "// @bufferA = buf_a.frag" or "// @common = common.glsl" line names,
- * resolved relative to the file the line is in. Empty means not given.
+ * The files a "// @bufferA = buf_a.frag size=WxH" or "// @common = common.glsl" line
+ * names, resolved relative to the file the line is in. Empty means not given. A
+ * buffer size of 0 means the window size.
  */
 struct PipelineDirectives
 {
     std::string buf_fname[NUM_BUFFERS];
+    int buf_width[NUM_BUFFERS]  = {0, 0, 0, 0};
+    int buf_height[NUM_BUFFERS] = {0, 0, 0, 0};
     std::string common_fname;
 };
 

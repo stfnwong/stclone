@@ -25,6 +25,8 @@ struct Args
     std::string vert_shader_fname;
     std::string frag_shader_fname;
     std::string buf_fname[NUM_BUFFERS];     // Buffer A-D, empty means not used
+    int buf_width[NUM_BUFFERS]  = {0, 0, 0, 0};    // 0 means the window size
+    int buf_height[NUM_BUFFERS] = {0, 0, 0, 0};
     std::string common_fname;               // Shadertoy Common tab, empty means none
     int width;
     int height;

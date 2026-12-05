@@ -64,7 +64,7 @@ The vertex shader (`shader/default.vert`) passes the clip space position to the 
 `shader/st_mouse.frag` draws each of these.
 
 ### Buffers and channels
-`-a` to `-d` add Buffers A-D, or the Image pass's file can name them itself (see [Pipeline directives](#pipeline-directives)). Each frame they run in the order A, B, C, D, then the Image pass. A buffer is a floating point (RGBA32F) texture the size of the window. It keeps its contents between frames.
+`-a` to `-d` add Buffers A-D, or the Image pass's file can name them itself (see [Pipeline directives](#pipeline-directives)). Each frame they run in the order A, B, C, D, then the Image pass. A buffer is a floating point (RGBA32F) texture, the size of the window unless [given its own size](#buffer-size). It keeps its contents between frames.
 
 By default `iChannel<i>` reads Buffer `<i>` in every pass (A on 0, B on 1, ...) if that buffer is loaded, and is black otherwise. Override that with lines like these anywhere in a shader file:
 
@@ -113,6 +113,23 @@ Rather than listing every file on the command line, the Image pass's file can na
 so `./stclone shader/st_palette_image.frag` loads the whole pipeline. Paths are relative to the Image file. These lines are only read from the Image file, not from buffers or common code.
 
 The command line takes precedence: `-a` replaces an `@bufferA` line, and `-C` replaces `@common`. The lines are read again on `r`, so you can add or remove a buffer while running.
+
+### Buffer size
+Add `size=WxH` to an `@buffer` line to give that buffer a fixed size, independent of the window (Shadertoy has no equivalent):
+
+```glsl
+// @bufferA = heightmap.frag size=1024x1024
+```
+
+Useful for things that shouldn't depend on the window like a square heightmap or a low resolution simulation. The size still applies if `-a` replaces the file, and changing it and pressing `r` resizes the buffer.
+
+Inside a buffer with its own size:
+- `iResolution` and `fragCoord` are in that buffer's pixels
+- `iMouse` is scaled into that buffer's pixels too, so `length(fragCoord - iMouse.xy)` still finds the mouse (the native `i_mouse` stays in window pixels)
+
+and a pass reading it sees its size in `iChannelResolution[i]`. Read it with normalized coordinates, e.g. `texture(iChannel0, fragCoord / iResolution.xy)` in a pass the size of the window rather than `texelFetch(iChannel0, ivec2(fragCoord), 0)` which only lines up when the sizes match.
+
+Each buffer is two RGBA32F textures (16 bytes per pixel each), so 1024x1024 takes 32 MB and 4096x4096 512 MB.
 
 ### Examples
 | Command | |

@@ -1,4 +1,9 @@
 // Shadertoy style Image pass: the Buffer A trail plus the Buffer B glow.
+// Run with: ./stclone shader/st_glow_image.frag
+//
+// @bufferA = st_trail_buf_a.frag
+// @bufferB = st_glow_buf_b.frag
+//
 // The default mapping would be iChannel0 = A, iChannel1 = B. These lines swap them,
 // to show the override:
 //

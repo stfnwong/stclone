@@ -10,13 +10,12 @@
 #include <GL/glew.h>
 #include <SDL2/SDL.h>
 
+#include "Pass.hpp"
+
 // start with a tiny demo
 constexpr int DISP_W = 800;
 constexpr int DISP_H = 600;
 
-
-// Shadertoy Buffers A-D
-constexpr int NUM_BUFFERS = 4;
 
 /*
  * Command line args

@@ -1,6 +1,5 @@
 // Shadertoy style Common tab, shared by st_palette_buf_a.frag and st_palette_image.frag.
-// Run with:
-//   ./stclone -C shader/st_palette_common.glsl -a shader/st_palette_buf_a.frag shader/st_palette_image.frag
+// Run with: ./stclone shader/st_palette_image.frag
 
 #define TRAIL_FADE 0.985
 

@@ -1,6 +1,6 @@
 // Shadertoy style Buffer A: fades its previous frame (iChannel0) and paints at the mouse
 // while the left button is held.
-// Run with: ./stclone -a shader/st_trail_buf_a.frag shader/st_trail_image.frag
+// Run with: ./stclone shader/st_trail_image.frag
 
 void mainImage( out vec4 fragColor, in vec2 fragCoord )
 {

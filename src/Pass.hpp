@@ -18,6 +18,7 @@
 
 
 constexpr int NUM_CHANNELS = 4;
+constexpr int NUM_BUFFERS  = 4;     // Shadertoy Buffers A-D
 
 /*
  * Shader uniforms. Locations are per-program, so each pass has its own copy.
@@ -87,6 +88,19 @@ struct ChannelDirective
 };
 
 int    read_channel_directives(const std::string& fname, ChannelDirective directives[NUM_CHANNELS]);
+
+/*
+ * PipelineDirectives
+ * The files a "// @bufferA = buf_a.frag" or "// @common = common.glsl" line names,
+ * resolved relative to the file the line is in. Empty means not given.
+ */
+struct PipelineDirectives
+{
+    std::string buf_fname[NUM_BUFFERS];
+    std::string common_fname;
+};
+
+int    read_pipeline_directives(const std::string& fname, PipelineDirectives& directives);
 void   draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, int frame, int win_w, int win_h);
 
 #endif /*__PASS_HPP*/

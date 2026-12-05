@@ -64,7 +64,7 @@ The vertex shader (`shader/default.vert`) passes the clip space position to the 
 `shader/st_mouse.frag` draws each of these.
 
 ### Buffers and channels
-`-a` to `-d` add Buffers A-D. Each frame they run in the order A, B, C, D, then the Image pass. A buffer is a floating point (RGBA32F) texture the size of the window. It keeps its contents between frames.
+`-a` to `-d` add Buffers A-D, or the Image pass's file can name them itself (see [Pipeline directives](#pipeline-directives)). Each frame they run in the order A, B, C, D, then the Image pass. A buffer is a floating point (RGBA32F) texture the size of the window. It keeps its contents between frames.
 
 By default `iChannel<i>` reads Buffer `<i>` in every pass (A on 0, B on 1, ...) if that buffer is loaded, and is black otherwise. Override that with lines like these anywhere in a shader file:
 
@@ -99,7 +99,20 @@ Reading a buffer gives:
 so a buffer can read its own previous frame for feedback effects as it would on Shadertoy.
 
 ### Common
-`-C common.glsl` is the Common tab: code added to the start of every Shadertoy style pass (not native ones). In compile errors `1:N` is line N of the common file and `0:N` is line N of the pass.
+`-C common.glsl` (or a `// @common` line, below) is the Common tab: code added to the start of every Shadertoy style pass (not native ones). In compile errors `1:N` is line N of the common file and `0:N` is line N of the pass.
+
+### Pipeline directives
+Rather than listing every file on the command line, the Image pass's file can name its buffers and common code:
+
+```glsl
+// @common  = common.glsl
+// @bufferA = buf_a.frag
+// @bufferB = buf_b.frag
+```
+
+so `./stclone shader/st_palette_image.frag` loads the whole pipeline. Paths are relative to the Image file. These lines are only read from the Image file, not from buffers or common code.
+
+The command line takes precedence: `-a` replaces an `@bufferA` line, and `-C` replaces `@common`. The lines are read again on `r`, so you can add or remove a buffer while running.
 
 ### Examples
 | Command | |
@@ -108,11 +121,11 @@ so a buffer can read its own previous frame for feedback effects as it would on 
 | `./stclone shader/st_mouse.frag` | Shows the parts of `iMouse` |
 | `./stclone shader/st_image.frag` | An image channel (`shader/tex/orient.png`) |
 | `./stclone shader/st_sampler.frag` | Sampler options: nearest vs linear, repeat vs clamp, vflip |
-| `./stclone -a shader/st_trail_buf_a.frag shader/st_trail_image.frag` | Buffer reading its own previous frame (drag to paint) |
-| `./stclone -a shader/st_trail_buf_a.frag -b shader/st_glow_buf_b.frag shader/st_glow_image.frag` | Two buffers, and channel overrides |
-| `./stclone -C shader/st_palette_common.glsl -a shader/st_palette_buf_a.frag shader/st_palette_image.frag` | Common code shared by two passes |
-| `./stclone -a shader/feedback_buf_a.frag shader/feedback_image.frag` | Feedback with native shaders |
-| `./stclone shader/iq_canyon.frag` | iq's Canyon, using generated noise |
+| `./stclone shader/st_trail_image.frag` | Buffer reading its own previous frame (drag to paint) |
+| `./stclone shader/st_glow_image.frag` | Two buffers, and channel overrides |
+| `./stclone shader/st_palette_image.frag` | Common code shared by two passes |
+| `./stclone shader/feedback_image.frag` | Feedback with native shaders |
+| `./stclone shader/iq_canyon.frag` | Shit version of iq's Canyon, using generated noise |
 
 ### Textures
 `tools/gen_textures.py` regenerates the test textures in `shader/tex` (standard library only):

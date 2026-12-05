@@ -179,6 +179,16 @@ void draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, 
 }
 
 /*
+ * resolve_relative()
+ * Path written in a directive in fname, relative to fname's directory
+ */
+static std::string resolve_relative(const std::string& fname, const std::string& path)
+{
+    std::filesystem::path dir = std::filesystem::path(fname).parent_path();
+    return (dir / path).lexically_normal().string();
+}
+
+/*
  * parse_channel_option()
  * One "key=value" token after the channel's value. Returns false if it isn't valid.
  */
@@ -263,8 +273,7 @@ int read_channel_directives(const std::string& fname, ChannelDirective directive
         else
         {
             d.source = CHANNEL_IMAGE;
-            std::filesystem::path dir = std::filesystem::path(fname).parent_path();
-            d.image_fname = (dir / value).lexically_normal().string();
+            d.image_fname = resolve_relative(fname, value);
         }
 
         std::istringstream options(match[3].str());
@@ -282,6 +291,66 @@ int read_channel_directives(const std::string& fname, ChannelDirective directive
                 << " vflip only applies to images, ignoring it" << std::endl;
 
         directives[channel] = d;
+    }
+
+    return 0;
+}
+
+/*
+ * read_pipeline_directives()
+ * Reads lines of the form
+ *
+ *     // @bufferA = buf_a.frag
+ *     // @common  = common.glsl
+ *
+ * from a shader file, giving the files for Buffers A-D and the Common code. Paths are
+ * relative to the shader file (no spaces). Anything the file doesn't mention is left
+ * empty. Returns -1 if the file can't be read.
+ */
+int read_pipeline_directives(const std::string& fname, PipelineDirectives& directives)
+{
+    static const std::regex buffer(R"(^\s*//\s*@buffer(\S)\s*=?\s*(\S+)(.*))");
+    static const std::regex common(R"(^\s*//\s*@common\s*=?\s*(\S+)(.*))");
+
+    directives = PipelineDirectives();
+
+    std::ifstream file(fname);
+    if(!file.is_open())
+        return -1;
+
+    std::string line;
+    int line_num = 0;
+    while(std::getline(file, line))
+    {
+        line_num++;
+
+        std::smatch match;
+        std::string rest;
+        if(std::regex_search(line, match, buffer))
+        {
+            char letter = match[1].str()[0];
+            if(letter < 'A' || letter >= 'A' + NUM_BUFFERS)
+            {
+                std::cerr << "[" << __func__ << "] " << fname << ":" << line_num
+                    << " no such buffer '" << match[1].str() << "' (expected @bufferA to @bufferD)" << std::endl;
+                continue;
+            }
+            directives.buf_fname[letter - 'A'] = resolve_relative(fname, match[2].str());
+            rest = match[3].str();
+        }
+        else if(std::regex_search(line, match, common))
+        {
+            directives.common_fname = resolve_relative(fname, match[1].str());
+            rest = match[2].str();
+        }
+        else
+            continue;
+
+        std::istringstream extra(rest);
+        std::string token;
+        while(extra >> token)
+            std::cerr << "[" << __func__ << "] " << fname << ":" << line_num
+                << " ignoring unknown option '" << token << "'" << std::endl;
     }
 
     return 0;

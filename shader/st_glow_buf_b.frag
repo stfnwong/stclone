@@ -1,6 +1,5 @@
 // Shadertoy style Buffer B: blurs this frame's Buffer A (iChannel0) into a glow.
-// Run with:
-//   ./stclone -a shader/st_trail_buf_a.frag -b shader/st_glow_buf_b.frag shader/st_glow_image.frag
+// Run with: ./stclone shader/st_glow_image.frag
 
 void mainImage( out vec4 fragColor, in vec2 fragCoord )
 {

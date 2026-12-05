@@ -1,6 +1,6 @@
 // Shadertoy style Buffer A: accumulates brush strokes (left button held) as a single
 // intensity value.
-// Needs -C shader/st_palette_common.glsl
+// Uses st_palette_common.glsl. Run with: ./stclone shader/st_palette_image.frag
 
 void mainImage( out vec4 fragColor, in vec2 fragCoord )
 {

@@ -1,7 +1,7 @@
 /*
  * Buffer A of a native (#version) multipass example.
  * Reads its own previous frame through i_channel0, fades it and paints a dot at the mouse.
- * Run with: ./stclone -a shader/feedback_buf_a.frag shader/feedback_image.frag
+ * Run with: ./stclone shader/feedback_image.frag
  */
 
 #version 330 core

@@ -34,9 +34,10 @@ std::map<std::string, ImageTexture> images;
  */
 void render(float time_now, float time_diff, const Mouse& mouse, int frame, int width, int height)
 {
+    // A buffer added by a reload that failed has no targets yet, and reads as black
     for(int b = 0; b < NUM_BUFFERS; ++b)
     {
-        if(buffers[b].offscreen)
+        if(buffers[b].offscreen && buffers[b].target[0].fbo)
             draw_pass(buffers[b], time_now, time_diff, mouse, frame, width, height);
     }
     draw_pass(image, time_now, time_diff, mouse, frame, width, height);
@@ -118,43 +119,76 @@ void assign_channels(Pass& pass, const std::string& frag_fname)
 }
 
 /*
+ * pipeline_files()
+ * The files to load: the command line, with "// @bufferA = ..." and "// @common = ..."
+ * lines in the Image pass's file filling in whatever the command line didn't give.
+ */
+Args pipeline_files(const Args& args)
+{
+    Args files = args;
+    PipelineDirectives directives;
+    read_pipeline_directives(args.frag_shader_fname, directives);
+
+    for(int b = 0; b < NUM_BUFFERS; ++b)
+    {
+        if(files.buf_fname[b].empty())
+            files.buf_fname[b] = directives.buf_fname[b];
+    }
+    if(files.common_fname.empty())
+        files.common_fname = directives.common_fname;
+
+    return files;
+}
+
+/*
  * reload_shaders()
  * A pass whose shader fails to load keeps its previous program. Buffers are only
- * cleared if every pass loaded.
+ * cleared if every pass loaded. The directives are read again each time, so
+ * buffers can be added or removed while running.
  */
 int reload_shaders(const Args& args)
 {
     int status = 0;
+    const Args files = pipeline_files(args);
 
     // reloaded as the passes ask for them, so edited images are picked up too
     clear_images();
 
-    std::cout << "Using vertex shader [" << args.vert_shader_fname << "]" << std::endl;
-    if(!args.common_fname.empty())
-        std::cout << "Using common code [" << args.common_fname << "]" << std::endl;
+    std::cout << "Using vertex shader [" << files.vert_shader_fname << "]" << std::endl;
+    if(!files.common_fname.empty())
+        std::cout << "Using common code [" << files.common_fname << "]" << std::endl;
+
+    // Set which buffers are in use before assigning any channels, as the defaults
+    // and the checks in assign_channels() depend on it
+    for(int b = 0; b < NUM_BUFFERS; ++b)
+    {
+        buffers[b].offscreen = !files.buf_fname[b].empty();
+        if(!buffers[b].offscreen)
+            destroy_pass_targets(buffers[b]);
+    }
 
     for(int b = 0; b < NUM_BUFFERS; ++b)
     {
         if(!buffers[b].offscreen)
             continue;
 
-        std::cout << "Using Buffer " << (char) ('A' + b) << " shader [" << args.buf_fname[b] << "]" << std::endl;
-        if(load_pass(buffers[b], args.vert_shader_fname, args.buf_fname[b], args.common_fname) < 0)
+        std::cout << "Using Buffer " << (char) ('A' + b) << " shader [" << files.buf_fname[b] << "]" << std::endl;
+        if(load_pass(buffers[b], files.vert_shader_fname, files.buf_fname[b], files.common_fname) < 0)
             status = -1;
-        assign_channels(buffers[b], args.buf_fname[b]);
+        assign_channels(buffers[b], files.buf_fname[b]);
     }
 
-    std::cout << "Using fragment shader [" << args.frag_shader_fname << "]" << std::endl;
-    if(load_pass(image, args.vert_shader_fname, args.frag_shader_fname, args.common_fname) < 0)
+    std::cout << "Using fragment shader [" << files.frag_shader_fname << "]" << std::endl;
+    if(load_pass(image, files.vert_shader_fname, files.frag_shader_fname, files.common_fname) < 0)
         status = -1;
-    assign_channels(image, args.frag_shader_fname);
+    assign_channels(image, files.frag_shader_fname);
 
     if(status < 0)
         return status;
 
     for(int b = 0; b < NUM_BUFFERS; ++b)
     {
-        if(buffers[b].offscreen && !create_pass_targets(buffers[b], args.width, args.height))
+        if(buffers[b].offscreen && !create_pass_targets(buffers[b], files.width, files.height))
         {
             std::cerr << "Failed to create framebuffers for Buffer " << (char) ('A' + b) << std::endl;
             return -1;
@@ -195,6 +229,9 @@ int main(int argc, char* argv[])
                 std::cout << "  filter=nearest|linear|mipmap wrap=clamp|repeat vflip=true|false." << std::endl;
                 std::cout << "  -C code is added to every Shadertoy style (no #version) pass. In compile" << std::endl;
                 std::cout << "  errors, '1:N' is line N of the common file and '0:N' line N of the pass." << std::endl;
+                std::cout << "  Instead of -a to -d and -C, shader.frag can name its buffers and common" << std::endl;
+                std::cout << "  code with lines like '// @bufferA = buf_a.frag' and '// @common = common.glsl'," << std::endl;
+                std::cout << "  relative to shader.frag. The command line takes precedence." << std::endl;
                 exit(0);
 
             case 'W':
@@ -240,9 +277,6 @@ int main(int argc, char* argv[])
     glewInit();
 
     create_quad();
-
-    for(int b = 0; b < NUM_BUFFERS; ++b)
-        buffers[b].offscreen = !args.buf_fname[b].empty();
 
     status = reload_shaders(args);
     if(status < 0)

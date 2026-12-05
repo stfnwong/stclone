@@ -142,6 +142,7 @@ Each buffer is two RGBA32F textures (16 bytes per pixel each), so 1024x1024 take
 | `./stclone shader/st_glow_image.frag` | Two buffers, and channel overrides |
 | `./stclone shader/st_palette_image.frag` | Common code shared by two passes |
 | `./stclone shader/feedback_image.frag` | Feedback with native shaders |
+| `./stclone shader/terrain/image.frag` | Terrain raymarched from a 1024x1024 heightmap baked once into Buffer A (drag to look around) |
 | `./stclone shader/iq_canyon.frag` | Shit version of iq's Canyon, using generated noise |
 
 ### Textures

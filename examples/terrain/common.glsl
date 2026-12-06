@@ -1,7 +1,7 @@
 // Common code for the terrain example: noise shared by Buffer A (which bakes the
 // heightmap) and the Image pass (which adds fine detail to the lighting), and the
 // terrain and camera path shared by Buffer B (camera height) and the Image pass.
-// Run with: ./stclone shader/terrain/image.frag
+// Run with: ./stclone examples/terrain/image.frag
 
 // Two well mixed random uints from two uints (Jarzynski and Olano's pcg2d). A cheap
 // hash that is close to linear shows up here: each octave's lattice is a refinement

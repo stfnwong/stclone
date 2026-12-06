@@ -6,7 +6,7 @@
 //
 // The map never changes, so it is only computed on frame 0. After that each frame
 // copies its previous frame (iChannel0 is this buffer). Press r to rebuild it.
-// Run with: ./stclone shader/terrain/image.frag
+// Run with: ./stclone examples/terrain/image.frag
 //
 // @iChannel0 = A
 

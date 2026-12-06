@@ -8,7 +8,7 @@
 // comes into view. Instead each frame moves part of the way from last frame's height
 // towards that target: quickly when climbing, so it clears the peak, and slowly when
 // descending, so it glides down afterwards.
-// Run with: ./stclone shader/terrain/image.frag
+// Run with: ./stclone examples/terrain/image.frag
 //
 // @iChannel0 = A wrap=repeat
 // @iChannel1 = B

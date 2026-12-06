@@ -1,7 +1,7 @@
 // Terrain from a heightmap baked into Buffer A. Raymarches the heightfield, with
 // soft shadows from the sun, materials by height and slope, and distance fog.
 // Drag with the left mouse button to look around.
-// Run with: ./stclone shader/terrain/image.frag
+// Run with: ./stclone examples/terrain/image.frag
 //
 // @common  = common.glsl
 // @bufferA = buf_a.frag   size=1024x1024

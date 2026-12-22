@@ -353,6 +353,10 @@ int main(int argc, char* argv[])
                         case SDLK_p:
                             paused = !paused;
                             break;
+
+						case SDLK_q:
+							running = false;
+							break;
                     }
                     break;
 

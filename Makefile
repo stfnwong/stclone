@@ -23,7 +23,7 @@ endif
 # Tool options
 CXX=g++
 OPT=-O0
-CXXFLAGS=-Wall -pedantic -g2 -std=c++17 -D_REENTRANT $(OPT) -I$(SRC_DIR)
+CXXFLAGS=-Wall -pedantic -g2 -std=c++20 -D_REENTRANT $(OPT) -I$(SRC_DIR)
 # Write header dependencies for each object to obj/*.d
 DEPFLAGS=-MMD -MP
 CXXFLAGS+=$(DEPFLAGS)

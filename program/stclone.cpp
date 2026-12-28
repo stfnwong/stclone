@@ -35,7 +35,7 @@ std::map<std::string, ImageTexture> images;
  */
 void render(float time_now, float time_diff, const Mouse& mouse, int frame, int width, int height)
 {
-    // A buffer added by a reload that failed has no targets yet, and reads as black
+    // A buffer added by a reload that failed has no targets yet and so reads as black
     for(int b = 0; b < NUM_BUFFERS; ++b)
     {
         if(buffers[b].offscreen && buffers[b].target[0].fbo)
@@ -47,7 +47,7 @@ void render(float time_now, float time_diff, const Mouse& mouse, int frame, int 
 /*
  * get_image()
  * Loads an image the first time it is asked for. Returns null if it can't be loaded.
- * Flipping happens at load time, so a flipped and an unflipped copy are separate entries.
+ * Flipping happens at load time so a flipped and an unflipped copy are separate entries.
  */
 const ImageTexture* get_image(const std::string& fname, bool vflip)
 {
@@ -146,9 +146,35 @@ Args pipeline_files(const Args& args)
 }
 
 /*
+ * pass_descs()
+ * Create a PassDesc for each slot by reading the corresponding fragment or vertext 
+ * shader files in `files`. In this instance every pass is a fragment pass using the 
+ * stock full screen triangle and a fragment shader.
+ *
+ * desc[b].frag_fname is empty for a buffer that isn't in use.
+ */
+void pass_descs(const Args& files, PassDesc buffer_desc[NUM_BUFFERS], PassDesc& image_desc)
+{
+    for(int b = 0; b < NUM_BUFFERS; ++b)
+    {
+        buffer_desc[b] = PassDesc();
+        buffer_desc[b].vert_fname   = files.vert_shader_fname;
+        buffer_desc[b].frag_fname   = files.buf_fname[b];
+        buffer_desc[b].common_fname = files.common_fname;
+        buffer_desc[b].width        = files.buf_width[b];
+        buffer_desc[b].height       = files.buf_height[b];
+    }
+
+    image_desc = PassDesc();
+    image_desc.vert_fname   = files.vert_shader_fname;
+    image_desc.frag_fname   = files.frag_shader_fname;
+    image_desc.common_fname = files.common_fname;
+}
+
+/*
  * reload_shaders()
- * A pass whose shader fails to load keeps its previous program. Buffers are only
- * cleared if every pass loaded. The directives are read again each time, so
+ * If a shader inside a pass fails to load then we keep the previous program. Buffers
+ * are only cleared if every pass loaded. The directives are read again each time so 
  * buffers can be added or removed while running.
  */
 int reload_shaders(const Args& args)
@@ -156,10 +182,13 @@ int reload_shaders(const Args& args)
     int status = 0;
     const Args files = pipeline_files(args);
 
+    PassDesc buffer_desc[NUM_BUFFERS];
+    PassDesc image_desc;
+    pass_descs(files, buffer_desc, image_desc);
+
     // reloaded as the passes ask for them, so edited images are picked up too
     clear_images();
 
-    std::cout << "Using vertex shader [" << files.vert_shader_fname << "]" << std::endl;
     if(!files.common_fname.empty())
         std::cout << "Using common code [" << files.common_fname << "]" << std::endl;
 
@@ -167,7 +196,7 @@ int reload_shaders(const Args& args)
     // and the checks in assign_channels() depend on it
     for(int b = 0; b < NUM_BUFFERS; ++b)
     {
-        buffers[b].offscreen = !files.buf_fname[b].empty();
+        buffers[b].offscreen = !buffer_desc[b].frag_fname.empty();
         if(!buffers[b].offscreen)
             destroy_pass_targets(buffers[b]);
     }
@@ -177,19 +206,20 @@ int reload_shaders(const Args& args)
         if(!buffers[b].offscreen)
             continue;
 
-        std::cout << "Using Buffer " << (char) ('A' + b) << " shader [" << files.buf_fname[b] << "]";
-        if(files.buf_width[b] > 0)
-            std::cout << " at " << files.buf_width[b] << "x" << files.buf_height[b];
+        const std::string name = std::string("Buffer ") + (char) ('A' + b);
+        std::cout << "Using " << name << " shader [" << buffer_desc[b].frag_fname << "]";
+        if(buffer_desc[b].width > 0)
+            std::cout << " at " << buffer_desc[b].width << "x" << buffer_desc[b].height;
         std::cout << std::endl;
-        if(load_pass(buffers[b], files.vert_shader_fname, files.buf_fname[b], files.common_fname) < 0)
+        if(!check_pass_desc(buffer_desc[b], name) || load_pass(buffers[b], buffer_desc[b]) < 0)
             status = -1;
-        assign_channels(buffers[b], files.buf_fname[b]);
+        assign_channels(buffers[b], buffer_desc[b].frag_fname);
     }
 
-    std::cout << "Using fragment shader [" << files.frag_shader_fname << "]" << std::endl;
-    if(load_pass(image, files.vert_shader_fname, files.frag_shader_fname, files.common_fname) < 0)
+    std::cout << "Using fragment shader [" << image_desc.frag_fname << "]" << std::endl;
+    if(!check_pass_desc(image_desc, "Image") || load_pass(image, image_desc) < 0)
         status = -1;
-    assign_channels(image, files.frag_shader_fname);
+    assign_channels(image, image_desc.frag_fname);
 
     if(status < 0)
         return status;
@@ -201,8 +231,8 @@ int reload_shaders(const Args& args)
     glGetIntegerv(GL_MAX_VIEWPORT_DIMS, max_viewport);
     for(int b = 0; b < NUM_BUFFERS; ++b)
     {
-        int w = files.buf_width[b];
-        int h = files.buf_height[b];
+        int w = buffers[b].desc.width;
+        int h = buffers[b].desc.height;
         if(buffers[b].offscreen && w > 0 &&
            (w > max_tex || h > max_tex || w > max_viewport[0] || h > max_viewport[1]))
         {
@@ -216,8 +246,8 @@ int reload_shaders(const Args& args)
 
     for(int b = 0; b < NUM_BUFFERS; ++b)
     {
-        int w = (files.buf_width[b] > 0)  ? files.buf_width[b]  : files.width;
-        int h = (files.buf_height[b] > 0) ? files.buf_height[b] : files.height;
+        int w = (buffers[b].desc.width > 0)  ? buffers[b].desc.width  : files.width;
+        int h = (buffers[b].desc.height > 0) ? buffers[b].desc.height : files.height;
         if(buffers[b].offscreen && !create_pass_targets(buffers[b], w, h))
         {
             std::cerr << "Failed to create framebuffers for Buffer " << (char) ('A' + b) << std::endl;
@@ -307,8 +337,6 @@ int main(int argc, char* argv[])
     glewExperimental = GL_TRUE;
     glewInit();
 
-    create_quad();
-
     status = reload_shaders(args);
     if(status < 0)
         exit(status);
@@ -387,6 +415,7 @@ int main(int argc, char* argv[])
     // GL objects have to go before the context does
     clear_images();
     destroy_samplers();
+    destroy_pass_resources();
 
     SDL_GL_DeleteContext(gl_ctx);
     destroy_window(window);

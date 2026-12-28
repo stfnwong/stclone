@@ -10,6 +10,7 @@
 #include <SDL2/SDL.h>
 #include "Shader.hpp"
 #include "Shadertoy.hpp"
+#include "StockShaders.hpp"
 
 // ======== SHADER ======== //
 
@@ -83,7 +84,7 @@ Shader::Shader(const std::string& vert_fname, const std::string& frag_fname) : S
 
 /*
  * compile_shader()
- * Returns the shader handle, or 0 on failure
+ * Returns the shader handle or 0 on failure.
  */
 static GLuint compile_shader(GLenum type, const std::string& source, const std::string& fname)
 {
@@ -92,10 +93,12 @@ static GLuint compile_shader(GLenum type, const std::string& source, const std::
     const GLchar* code = source.c_str();
 
     std::cout << "[" << __func__ << "] compiling shader [" << fname << "].... ";
+
     GLuint s = glCreateShader(type);
     glShaderSource(s, 1, &code, NULL);
     glCompileShader(s);
     glGetShaderiv(s, GL_COMPILE_STATUS, &success);
+
     if(!success)
     {
         std::cout << " FAILED" << std::endl;
@@ -105,6 +108,7 @@ static GLuint compile_shader(GLenum type, const std::string& source, const std::
         glDeleteShader(s);
         return 0;
     }
+
     std::cout << " SUCCESS" << std::endl;
 
     return s;
@@ -112,14 +116,17 @@ static GLuint compile_shader(GLenum type, const std::string& source, const std::
 
 /*
  * Shader::init()
- * Builds the new program in locals and only replaces the current one on success,
- * so a failed reload leaves the previous program intact.
+ * Construct a new program locally. If the program builds correctly then the newly 
+ * built program replaces the previous program. On build failure the previous program
+ * is left in place. If `vert_fname` is empty we use the stock full screen triangle 
+ * shader as the vertex shader.
  */
 int Shader::init(const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname)
 {
     GLint success;
 
-    std::string vshader_source = load_shader(vert_fname);
+    const std::string vert_name = vert_fname.empty() ? STOCK_VERTEX_NAME : vert_fname;
+    std::string vshader_source = vert_fname.empty() ? stock_vertex_source() : load_shader(vert_fname);
     std::string fshader_source = load_shader(frag_fname);
 
     if(vshader_source == "" || fshader_source == "")
@@ -144,7 +151,7 @@ int Shader::init(const std::string& vert_fname, const std::string& frag_fname, c
             << common_fname << "]" << std::endl;
     }
 
-    GLuint vs = compile_shader(GL_VERTEX_SHADER, vshader_source, vert_fname);
+    GLuint vs = compile_shader(GL_VERTEX_SHADER, vshader_source, vert_name);
     if(!vs)
         return -1;
 
@@ -281,6 +288,3 @@ void Shader::setUniform4f(const std::string& uname, float x, float y, float z, f
     if(u != -1)
         glUniform4f(u, x, y, z, w);
 }
-
-
-

@@ -1,9 +1,10 @@
 /*
  * PASS
- * Helpers for a single full screen shader pass
+ * One shader pass: what it draws (PassDesc) and the GL state to draw it (Pass)
  *
  */
 
+#include <algorithm>
 #include <iostream>
 #include <fstream>
 #include <filesystem>
@@ -11,6 +12,100 @@
 #include <sstream>
 
 #include "Pass.hpp"
+#include "StockShaders.hpp"
+
+
+// Every pass draws with no vertex buffers: vertex shaders make their positions from
+// gl_VertexID. The core profile still needs a VAO bound to draw, so this one is empty.
+static GLuint empty_vao = 0;
+
+
+/*
+ * parse_draw_mode()
+ * GL style names, lower case: points, lines, line_strip, line_loop, triangles,
+ * triangle_strip, triangle_fan. vertexshaderart.com's tri_strip and tri_fan work too.
+ */
+bool parse_draw_mode(const std::string& s, DrawMode& mode)
+{
+    if(s == "points")
+        mode = DrawMode::POINTS;
+    else if(s == "lines")
+        mode = DrawMode::LINES;
+    else if(s == "line_strip")
+        mode = DrawMode::LINE_STRIP;
+    else if(s == "line_loop")
+        mode = DrawMode::LINE_LOOP;
+    else if(s == "triangles")
+        mode = DrawMode::TRIANGLES;
+    else if(s == "triangle_strip" || s == "tri_strip")
+        mode = DrawMode::TRIANGLE_STRIP;
+    else if(s == "triangle_fan" || s == "tri_fan")
+        mode = DrawMode::TRIANGLE_FAN;
+    else
+        return false;
+
+    return true;
+}
+
+/*
+ * parse_blend()
+ * none, premultiplied or additive
+ */
+bool parse_blend(const std::string& s, Blend& blend)
+{
+    if(s == "none")
+        blend = Blend::NONE;
+    else if(s == "premultiplied")
+        blend = Blend::PREMULTIPLIED;
+    else if(s == "additive")
+        blend = Blend::ADDITIVE;
+    else
+        return false;
+
+    return true;
+}
+
+/*
+ * gl_draw_mode()
+ */
+GLenum gl_draw_mode(DrawMode mode)
+{
+    switch(mode)
+    {
+        case DrawMode::POINTS:          return GL_POINTS;
+        case DrawMode::LINES:           return GL_LINES;
+        case DrawMode::LINE_STRIP:      return GL_LINE_STRIP;
+        case DrawMode::LINE_LOOP:       return GL_LINE_LOOP;
+        case DrawMode::TRIANGLES:       return GL_TRIANGLES;
+        case DrawMode::TRIANGLE_STRIP:  return GL_TRIANGLE_STRIP;
+        case DrawMode::TRIANGLE_FAN:    return GL_TRIANGLE_FAN;
+    }
+    return GL_TRIANGLES;
+}
+
+/*
+ * check_pass_desc()
+ * Fixes what can be fixed (with a warning naming the pass) and returns false for
+ * what can't. name is for messages, e.g. "Buffer A".
+ */
+bool check_pass_desc(PassDesc& desc, const std::string& name)
+{
+    if(desc.frag_fname.empty())
+    {
+        std::cerr << "[" << __func__ << "] " << name << " has no fragment shader" << std::endl;
+        return false;
+    }
+
+    if(desc.count < 0 || desc.count > MAX_VERTEX_COUNT)
+    {
+        int count = std::clamp(desc.count, 0, MAX_VERTEX_COUNT);
+        std::cerr << "[" << __func__ << "] " << name << " count " << desc.count
+            << " is outside 0 to " << MAX_VERTEX_COUNT << ", using " << count << std::endl;
+        desc.count = count;
+    }
+
+    return true;
+}
 
 
 /*
@@ -22,7 +117,7 @@ int load_pass_shader(Shader& shader, ShaderUniforms& uniforms, const std::string
     if(status < 0 || !shader.ok())
     {
         std::cerr << "[" << __func__ << "] failed to load shader files ["
-            << vert_fname << "] and [" << frag_fname << "]" << std::endl;
+            << (vert_fname.empty() ? STOCK_VERTEX_NAME : vert_fname) << "] and [" << frag_fname << "]" << std::endl;
         return -1;
     }
 
@@ -55,15 +150,29 @@ void set_common_uniforms(const ShaderUniforms& uniforms, float time_now, float t
 
 /*
  * load_pass()
+ * Builds the pass's program from desc. On failure the pass keeps its previous
+ * program and desc so it carries on drawing as it was.
  */
-int load_pass(Pass& pass, const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname)
+int load_pass(Pass& pass, const PassDesc& desc)
 {
-    return load_pass_shader(pass.shader, pass.uniforms, vert_fname, frag_fname, common_fname);
+	int ret = load_pass_shader(
+		pass.shader,
+		pass.uniforms,
+		desc.vert_fname,
+		desc.frag_fname,
+		desc.common_fname
+	);
+
+	if(ret < 0)
+		return -1;
+
+    pass.desc = desc;
+    return 0;
 }
 
 /*
  * create_pass_targets()
- * Replaces any existing targets, so this also serves to clear and resize them.
+ * Replaces any existing targets. This can also be used to clear and resize targets.
  */
 bool create_pass_targets(Pass& pass, int width, int height)
 {
@@ -71,7 +180,7 @@ bool create_pass_targets(Pass& pass, int width, int height)
 
     for(int i = 0; i < 2; ++i)
     {
-        if(!create_render_target(pass.target[i], width, height))
+        if(!create_render_target(pass.target[i], width, height, pass.desc.depth))
         {
             destroy_pass_targets(pass);
             return false;
@@ -92,9 +201,63 @@ void destroy_pass_targets(Pass& pass)
 }
 
 /*
+ * destroy_pass_resources()
+ * GL objects shared by every pass. Call before the context goes.
+ */
+void destroy_pass_resources(void)
+{
+    if(empty_vao)
+        glDeleteVertexArrays(1, &empty_vao);
+    empty_vao = 0;
+}
+
+/*
+ * apply_pass_state()
+ * Sets the depth test and blending for a pass. We also set any clear bits required. 
+ * Each pass sets every related property so that parameters are isolated from one pass
+ * to the next.
+ */
+static void apply_pass_state(const PassDesc& desc)
+{
+    if(desc.depth)
+    {
+        glEnable(GL_DEPTH_TEST);
+        glDepthFunc(GL_LESS);
+        glDepthMask(GL_TRUE);
+    }
+    else
+        glDisable(GL_DEPTH_TEST);
+
+    switch(desc.blend)
+    {
+        case Blend::NONE:
+            glDisable(GL_BLEND);
+            break;
+        case Blend::PREMULTIPLIED:
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            break;
+        case Blend::ADDITIVE:
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE);
+            break;
+    }
+
+    // Lets a vertex shader set gl_PointSize. Always on in WebGL, off by default here.
+    glEnable(GL_PROGRAM_POINT_SIZE);
+
+    GLbitfield clear_bits = (desc.clear ? GL_COLOR_BUFFER_BIT : 0) | (desc.depth ? GL_DEPTH_BUFFER_BIT : 0);
+    if(clear_bits)
+    {
+        glClearColor(desc.clear_color[0], desc.clear_color[1], desc.clear_color[2], desc.clear_color[3]);
+        glClear(clear_bits);
+    }
+}
+
+/*
  * pass_output()
  * The texture this pass wrote most recently, or 0 for a pass that renders to the window.
- * Never the texture the pass will write next, so it is always safe to sample.
+ * Never the texture the pass will write next so it is always safe to sample.
  */
 GLuint pass_output(const Pass& pass)
 {
@@ -142,7 +305,7 @@ void draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, 
             h = pass.image[i]->height;
         }
 
-        // A buffer is only rendered at level 0, so its mip chain is rebuilt each time a
+        // A buffer is only rendered at level 0 so its mip chain is rebuilt each time a
         // channel reads it with mipmap filtering. Images get mipmaps when loaded.
         if(pass.channel[i] && input[i] && pass.sampler[i].filter == Filter::MIPMAP)
         {
@@ -155,7 +318,7 @@ void draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, 
         input_res[3*i + 2] = (input[i]) ? 1.0f : 0.0f;
     }
 
-    // iMouse is in window pixels. Scale it to this pass's pixels, so it lines up with
+    // iMouse is in window pixels. Scale it to this pass's pixels so it lines up with
     // fragCoord in a buffer that isn't the size of the window. Scaling keeps the signs.
     // i_mouse (native) is left in window coordinates.
     Mouse pass_mouse = mouse;
@@ -181,7 +344,12 @@ void draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, 
     }
     glUniform3fv(pass.uniforms.i_channel_resolution, NUM_CHANNELS, input_res);
 
-    glDrawArrays(GL_TRIANGLES, 0, 6);
+    apply_pass_state(pass.desc);
+
+    if(!empty_vao)
+        glGenVertexArrays(1, &empty_vao);
+    glBindVertexArray(empty_vao);
+    glDrawArrays(gl_draw_mode(pass.desc.mode), 0, pass.desc.count);
 
     if(pass.offscreen)
         pass.cur = 1 - pass.cur;

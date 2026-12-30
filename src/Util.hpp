@@ -27,6 +27,7 @@ struct Args
     std::string buf_fname[NUM_BUFFERS];     // Buffer A-D, empty means not used
     int buf_width[NUM_BUFFERS]  = {0, 0, 0, 0};    // 0 means the window size
     int buf_height[NUM_BUFFERS] = {0, 0, 0, 0};
+    PassOptions buf_options[NUM_BUFFERS];   // from @buffer lines, override the buffer file's
     std::string common_fname;               // Shadertoy Common tab, empty means none
     int width;
     int height;

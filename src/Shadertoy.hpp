@@ -11,6 +11,7 @@
 #include <string>
 
 
+bool has_version_directive(const std::string& source);
 bool is_shadertoy_source(const std::string& source);
 std::string wrap_shadertoy_source(const std::string& source, const std::string& common_source = "");
 

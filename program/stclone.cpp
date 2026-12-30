@@ -20,13 +20,14 @@
 #include "Pass.hpp"
 #include "Shader.hpp"
 #include "Util.hpp"
+#include "VertexArt.hpp"
 
 
-// Passes, drawn in the order Buffer A-D, Image. A buffer is in use if it is offscreen.
+// Passes in draw order (A-D, then Image). A buffer is in use if it is offscreen.
 Pass buffers[NUM_BUFFERS];
 Pass image;
 
-// Image files used as channel inputs, keyed by path. Reloaded by reload_shaders().
+// Image files used as channel inputs keyed by path. Reloaded by reload_shaders().
 std::map<std::string, ImageTexture> images;
 
 
@@ -46,8 +47,9 @@ void render(float time_now, float time_diff, const Mouse& mouse, int frame, int 
 
 /*
  * get_image()
- * Loads an image the first time it is asked for. Returns null if it can't be loaded.
- * Flipping happens at load time so a flipped and an unflipped copy are separate entries.
+ * Loads an image the first time it is asked for and returns an ImageTexture pointer. 
+ * Flipping happens at load time so a flipped and an unflipped copy are separate 
+ * entries. Return nullptr if an image cannot be loaded.
  */
 const ImageTexture* get_image(const std::string& fname, bool vflip)
 {
@@ -136,8 +138,9 @@ Args pipeline_files(const Args& args)
     {
         if(files.buf_fname[b].empty())
             files.buf_fname[b] = directives.buf_fname[b];
-        files.buf_width[b]  = directives.buf_width[b];
-        files.buf_height[b] = directives.buf_height[b];
+        files.buf_width[b]   = directives.buf_width[b];
+        files.buf_height[b]  = directives.buf_height[b];
+        files.buf_options[b] = directives.buf_options[b];
     }
     if(files.common_fname.empty())
         files.common_fname = directives.common_fname;
@@ -146,29 +149,75 @@ Args pipeline_files(const Args& args)
 }
 
 /*
+ * make_pass_desc()
+ * The PassDesc for one pass file. A .vert file is a vertex pass: it starts from
+ * vertex_pass_defaults(), then takes the file's own "// @mode = ..." settings, then
+ * line_options (from an @buffer line). Anything else is a fragment pass with the
+ * stock full screen triangle.
+ */
+PassDesc make_pass_desc(const std::string& fname, const std::string& common_fname, const PassOptions& line_options)
+{
+    PassDesc desc;
+    if(is_vertex_file(fname))
+    {
+        desc = vertex_pass_defaults();
+        desc.vert_fname = fname;
+
+        PassOptions file_options;
+        read_pass_options(fname, file_options);
+        apply_pass_options(desc, file_options);
+    }
+    else
+        desc.frag_fname = fname;
+
+    apply_pass_options(desc, line_options);
+    desc.common_fname = common_fname;
+
+    return desc;
+}
+
+/*
  * pass_descs()
- * Create a PassDesc for each slot by reading the corresponding fragment or vertext 
- * shader files in `files`. In this instance every pass is a fragment pass using the 
- * stock full screen triangle and a fragment shader.
+ * Create a PassDesc for each slot by reading the corresponding fragment or vertex
+ * shader files in `files`. A .vert file makes a vertex pass. Anything else is a fragment
+ * pass using the stock full screen triangle (see make_pass_desc()).
  *
- * desc[b].frag_fname is empty for a buffer that isn't in use.
+ * A buffer that isn't in use gets an empty PassDesc.
  */
 void pass_descs(const Args& files, PassDesc buffer_desc[NUM_BUFFERS], PassDesc& image_desc)
 {
     for(int b = 0; b < NUM_BUFFERS; ++b)
     {
         buffer_desc[b] = PassDesc();
-        buffer_desc[b].vert_fname   = files.vert_shader_fname;
-        buffer_desc[b].frag_fname   = files.buf_fname[b];
-        buffer_desc[b].common_fname = files.common_fname;
-        buffer_desc[b].width        = files.buf_width[b];
-        buffer_desc[b].height       = files.buf_height[b];
+        if(files.buf_fname[b].empty())
+            continue;
+
+        buffer_desc[b] = make_pass_desc(files.buf_fname[b], files.common_fname, files.buf_options[b]);
+        buffer_desc[b].width  = files.buf_width[b];
+        buffer_desc[b].height = files.buf_height[b];
     }
 
-    image_desc = PassDesc();
-    image_desc.vert_fname   = files.vert_shader_fname;
-    image_desc.frag_fname   = files.frag_shader_fname;
-    image_desc.common_fname = files.common_fname;
+    image_desc = make_pass_desc(files.frag_shader_fname, files.common_fname, PassOptions());
+}
+
+/*
+ * describe_pass()
+ * e.g. " (vertex pass: lines x 20000, ...)", or "" for a fragment pass
+ */
+std::string describe_pass(const PassDesc& desc)
+{
+    if(desc.vert_fname.empty())
+        return "";
+
+    static const char* modes[]  = {"points", "lines", "line_strip", "line_loop", "triangles", "triangle_strip", "triangle_fan"};
+    static const char* blends[] = {"none", "premultiplied", "additive"};
+    std::string s = std::string(" (vertex pass: ") + modes[(int) desc.mode] + " x " + std::to_string(desc.count)
+        + ", blend " + blends[(int) desc.blend] + ", depth " + (desc.depth ? "on" : "off")
+        + ", " + (desc.clear ? "cleared each frame" : "not cleared");
+    if(!desc.frag_fname.empty())
+        s += ", fragment [" + desc.frag_fname + "]";
+
+    return s + ")";
 }
 
 /*
@@ -196,7 +245,7 @@ int reload_shaders(const Args& args)
     // and the checks in assign_channels() depend on it
     for(int b = 0; b < NUM_BUFFERS; ++b)
     {
-        buffers[b].offscreen = !buffer_desc[b].frag_fname.empty();
+        buffers[b].offscreen = !files.buf_fname[b].empty();
         if(!buffers[b].offscreen)
             destroy_pass_targets(buffers[b]);
     }
@@ -206,20 +255,23 @@ int reload_shaders(const Args& args)
         if(!buffers[b].offscreen)
             continue;
 
+        // checked first, so the description shows what will actually be drawn
         const std::string name = std::string("Buffer ") + (char) ('A' + b);
-        std::cout << "Using " << name << " shader [" << buffer_desc[b].frag_fname << "]";
+        bool ok = check_pass_desc(buffer_desc[b], name);
+        std::cout << "Using " << name << " shader [" << files.buf_fname[b] << "]";
         if(buffer_desc[b].width > 0)
             std::cout << " at " << buffer_desc[b].width << "x" << buffer_desc[b].height;
-        std::cout << std::endl;
-        if(!check_pass_desc(buffer_desc[b], name) || load_pass(buffers[b], buffer_desc[b]) < 0)
+        std::cout << describe_pass(buffer_desc[b]) << std::endl;
+        if(!ok || load_pass(buffers[b], buffer_desc[b]) < 0)
             status = -1;
-        assign_channels(buffers[b], buffer_desc[b].frag_fname);
+        assign_channels(buffers[b], files.buf_fname[b]);
     }
 
-    std::cout << "Using fragment shader [" << image_desc.frag_fname << "]" << std::endl;
-    if(!check_pass_desc(image_desc, "Image") || load_pass(image, image_desc) < 0)
+    bool image_ok = check_pass_desc(image_desc, "Image");
+    std::cout << "Using Image shader [" << files.frag_shader_fname << "]" << describe_pass(image_desc) << std::endl;
+    if(!image_ok || load_pass(image, image_desc) < 0)
         status = -1;
-    assign_channels(image, image_desc.frag_fname);
+    assign_channels(image, files.frag_shader_fname);
 
     if(status < 0)
         return status;

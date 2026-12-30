@@ -9,9 +9,10 @@
 
 #include "Shadertoy.hpp"
 
-
-// Shadertoy names are macros over the uniforms that stclone already sets, so the
-// C++ side doesn't need to know whether a shader was wrapped.
+// I prefer this c-style formatting for uniform names over camelCase. To maintain 
+// ShaderToy compatibility we just create macros over the uniform names so that they
+// are automatically replaced and the rest of the program doens't need to know whether
+// a shader was wrapped or not.
 static const char* shadertoy_header = R"(#version 330 core
 
 uniform float i_time;
@@ -52,10 +53,10 @@ void main(void)
 
 
 /*
- * is_shadertoy_source()
- * True if there is no #version directive and mainImage() appears somewhere
+ * has_version_directive()
+ * True if the source has a #version line, i.e. is a complete native GLSL shader
  */
-bool is_shadertoy_source(const std::string& source)
+bool has_version_directive(const std::string& source)
 {
     std::istringstream stream(source);
     std::string line;
@@ -69,10 +70,19 @@ bool is_shadertoy_source(const std::string& source)
 
         pos = line.find_first_not_of(" \t", pos + 1);
         if(pos != std::string::npos && line.compare(pos, 7, "version") == 0)
-            return false;
+            return true;
     }
 
-    return source.find("mainImage") != std::string::npos;
+    return false;
+}
+
+/*
+ * is_shadertoy_source()
+ * True if there is no #version directive and mainImage() appears somewhere
+ */
+bool is_shadertoy_source(const std::string& source)
+{
+    return !has_version_directive(source) && source.find("mainImage") != std::string::npos;
 }
 
 /*
@@ -80,7 +90,7 @@ bool is_shadertoy_source(const std::string& source)
  * common_source is the Shadertoy "Common" tab, shared by every pass. May be empty.
  *
  * The #line directives make compile errors report line numbers from the original
- * files, with source string 1 for the common code and 0 for the pass, e.g.
+ * files with source string 1 for the common code and 0 for the pass. For example
  * "1:12" is line 12 of the common file and "0:12" is line 12 of the pass.
  */
 std::string wrap_shadertoy_source(const std::string& source, const std::string& common_source)

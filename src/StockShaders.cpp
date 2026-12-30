@@ -12,7 +12,7 @@
 // clipped away to leave the screen with no diagonal seam (as would happen with 
 // two triangles). Draw with count 3.
 //
-// `position_out` is the clip space position, -1 to 1 across the target, which native
+// `position_out` is the clip space position (-1 to 1 across the target) which native
 // fragment shaders written for the old full screen quad read.
 static const char* stock_vertex = R"(#version 330 core
 
@@ -27,10 +27,32 @@ void main(void)
 )";
 
 
+// Default fragment shader for a vertex pass. This just passes the color that the 
+// vertex shader gave directly through to the fragment stage.
+static const char* stock_fragment = R"(#version 330 core
+
+in vec4 v_color;
+out vec4 frag_color;
+
+void main(void)
+{
+    frag_color = v_color;
+}
+)";
+
+
 /*
  * stock_vertex_source()
  */
 const char* stock_vertex_source(void)
 {
     return stock_vertex;
+}
+
+/*
+ * stock_fragment_source()
+ */
+const char* stock_fragment_source(void)
+{
+    return stock_fragment;
 }

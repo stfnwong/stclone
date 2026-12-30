@@ -19,6 +19,8 @@
 // gl_VertexID. The core profile still needs a VAO bound to draw, so this one is empty.
 static GLuint empty_vao = 0;
 
+static std::string resolve_relative(const std::string& fname, const std::string& path);
+
 
 /*
  * parse_draw_mode()
@@ -90,7 +92,9 @@ GLenum gl_draw_mode(DrawMode mode)
  */
 bool check_pass_desc(PassDesc& desc, const std::string& name)
 {
-    if(desc.frag_fname.empty())
+    // A vertex pass may have an empty fragment name, in which case we default to the
+	// stock fragment shader. A fragment pass must name a fragment file.
+    if(desc.frag_fname.empty() && desc.vert_fname.empty())
     {
         std::cerr << "[" << __func__ << "] " << name << " has no fragment shader" << std::endl;
         return false;
@@ -109,6 +113,170 @@ bool check_pass_desc(PassDesc& desc, const std::string& name)
 
 
 /*
+ * vertex_pass_defaults()
+ * Default PassDesc for a vertex pass. 
+ */
+PassDesc vertex_pass_defaults(void)
+{
+    PassDesc desc;
+    desc.mode  = DrawMode::POINTS;
+    desc.count = 10000;
+    desc.blend = Blend::PREMULTIPLIED; 		// alpha blend
+    desc.depth = true;		// enable depth test by default
+    desc.clear = true;		// clear to black each frame
+    return desc;
+}
+
+/*
+ * parse_clear()
+ * none, or 3 or 4 numbers separated by commas or spaces
+ */
+static bool parse_clear(const std::string& value, PassOptions& opts)
+{
+    if(value == "none")
+    {
+        opts.clear = false;
+        return true;
+    }
+
+    static const std::regex sep(R"([,\s]+)");
+    std::array<float, 4> c = {0.0f, 0.0f, 0.0f, 1.0f};
+    int n = 0;
+    for(std::sregex_token_iterator it(value.begin(), value.end(), sep, -1), end; it != end; ++it)
+    {
+        const std::string part = *it;
+        if(part.empty())
+            continue;
+
+        if(n == 4)
+            return false;
+
+        size_t used = 0;
+        try { c[n] = std::stof(part, &used); } catch(...) { return false; }
+        if(used != part.size())
+            return false;
+
+        n++;
+    }
+
+    if(n < 3)
+        return false;
+
+    opts.clear = true;
+    opts.clear_color = c;
+
+    return true;
+}
+
+/*
+ * parse_pass_option()
+ * One setting, e.g. key "mode" and value "lines". fname is the file the setting is
+ * in, which a fragment path is relative to. Returns false if it isn't valid.
+ */
+bool parse_pass_option(const std::string& key, const std::string& value, const std::string& fname, PassOptions& opts)
+{
+    if(key == "mode")
+    {
+        DrawMode mode;
+        if(!parse_draw_mode(value, mode))
+            return false;
+        opts.mode = mode;
+    }
+    else if(key == "count")
+    {
+        if(value.empty() || value.size() > 9 || value.find_first_not_of("0123456789") != std::string::npos)
+            return false;
+        opts.count = std::stoi(value);
+    }
+    else if(key == "blend")
+    {
+        Blend blend;
+        if(!parse_blend(value, blend))
+            return false;
+        opts.blend = blend;
+    }
+    else if(key == "depth")
+    {
+        if(value != "true" && value != "false")
+            return false;
+        opts.depth = (value == "true");
+    }
+    else if(key == "clear")
+        return parse_clear(value, opts);
+    else if(key == "fragment")
+    {
+        if(value.empty() || value.find_first_of(" \t") != std::string::npos)
+            return false;
+        opts.frag_fname = resolve_relative(fname, value);
+    }
+    else
+        return false;
+
+    return true;
+}
+
+/*
+ * read_pass_options()
+ * Reads lines of the form
+ *
+ *     // @mode  = lines
+ *     // @count = 20000
+ *     // @clear = 0.1 0.1 0.15
+ *
+ * from a pass's file, with the keys and values of parse_pass_option().
+ * Returns -1 if the file can't be read.
+ */
+int read_pass_options(const std::string& fname, PassOptions& opts)
+{
+    static const std::regex option(R"(^\s*//\s*@(mode|count|blend|depth|clear|fragment)\b\s*=?\s*(.*?)\s*$)");
+
+    opts = PassOptions();
+
+    std::ifstream file(fname);
+    if(!file.is_open())
+        return -1;
+
+    std::string line;
+    int line_num = 0;
+    while(std::getline(file, line))
+    {
+        line_num++;
+
+        std::smatch match;
+        if(!std::regex_search(line, match, option))
+            continue;
+
+        if(!parse_pass_option(match[1].str(), match[2].str(), fname, opts))
+            std::cerr << "[" << __func__ << "] " << fname << ":" << line_num
+                << " ignoring bad value '" << match[2].str() << "' for @" << match[1].str() << std::endl;
+    }
+
+    return 0;
+}
+
+/*
+ * apply_pass_options()
+ * Sets the fields of desc that opts gives
+ */
+void apply_pass_options(PassDesc& desc, const PassOptions& opts)
+{
+    if(opts.mode)
+        desc.mode = *opts.mode;
+    if(opts.count)
+        desc.count = *opts.count;
+    if(opts.blend)
+        desc.blend = *opts.blend;
+    if(opts.depth)
+        desc.depth = *opts.depth;
+    if(opts.clear)
+        desc.clear = *opts.clear;
+    if(opts.clear_color)
+        std::copy(opts.clear_color->begin(), opts.clear_color->end(), desc.clear_color);
+    if(opts.frag_fname)
+        desc.frag_fname = *opts.frag_fname;
+}
+
+/*
  * load_pass_shader()
  */
 int load_pass_shader(Shader& shader, ShaderUniforms& uniforms, const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname)
@@ -117,7 +285,8 @@ int load_pass_shader(Shader& shader, ShaderUniforms& uniforms, const std::string
     if(status < 0 || !shader.ok())
     {
         std::cerr << "[" << __func__ << "] failed to load shader files ["
-            << (vert_fname.empty() ? STOCK_VERTEX_NAME : vert_fname) << "] and [" << frag_fname << "]" << std::endl;
+            << (vert_fname.empty() ? STOCK_VERTEX_NAME : vert_fname) << "] and ["
+            << (frag_fname.empty() ? STOCK_FRAGMENT_NAME : frag_fname) << "]" << std::endl;
         return -1;
     }
 
@@ -130,6 +299,9 @@ int load_pass_shader(Shader& shader, ShaderUniforms& uniforms, const std::string
     for(int i = 0; i < NUM_CHANNELS; ++i)
         uniforms.i_channel[i] = shader.getUniform("i_channel" + std::to_string(i));
     uniforms.i_channel_resolution = shader.getUniform("i_channel_resolution");
+    uniforms.i_mouse_ndc          = shader.getUniform("i_mouse_ndc");
+    uniforms.i_vertex_count       = shader.getUniform("i_vertex_count");
+    uniforms.i_background         = shader.getUniform("i_background");
 
     return 0;
 }
@@ -344,6 +516,12 @@ void draw_pass(Pass& pass, float time_now, float time_diff, const Mouse& mouse, 
     }
     glUniform3fv(pass.uniforms.i_channel_resolution, NUM_CHANNELS, input_res);
 
+    // For vertex passes. The mouse is from the window so is the same in every pass.
+    glUniform2f(pass.uniforms.i_mouse_ndc, 2.0f * mouse.native[0] / (float) win_w - 1.0f,
+                                           1.0f - 2.0f * mouse.native[1] / (float) win_h);
+    glUniform1f(pass.uniforms.i_vertex_count, (float) pass.desc.count);
+    glUniform4fv(pass.uniforms.i_background, 1, pass.desc.clear_color);
+
     apply_pass_state(pass.desc);
 
     if(!empty_vao)
@@ -533,9 +711,10 @@ int read_pipeline_directives(const std::string& fname, PipelineDirectives& direc
                 continue;
             }
             buf = letter - 'A';
-            directives.buf_fname[buf]  = resolve_relative(fname, match[2].str());
-            directives.buf_width[buf]  = 0;
-            directives.buf_height[buf] = 0;
+            directives.buf_fname[buf]   = resolve_relative(fname, match[2].str());
+            directives.buf_width[buf]   = 0;
+            directives.buf_height[buf]  = 0;
+            directives.buf_options[buf] = PassOptions();
             rest = match[3].str();
         }
         else if(std::regex_search(line, match, common))
@@ -551,15 +730,19 @@ int read_pipeline_directives(const std::string& fname, PipelineDirectives& direc
         while(extra >> token)
         {
             int w, h;
+            size_t eq = token.find('=');
             if(buf >= 0 && parse_size_option(token, w, h))
             {
                 directives.buf_width[buf]  = w;
                 directives.buf_height[buf] = h;
             }
+            else if(buf >= 0 && eq != std::string::npos &&
+                    parse_pass_option(token.substr(0, eq), token.substr(eq + 1), fname, directives.buf_options[buf]))
+                ;
             else
                 std::cerr << "[" << __func__ << "] " << fname << ":" << line_num
                     << " ignoring unknown option '" << token << "'"
-                    << ((buf >= 0) ? " (expected size=WxH, e.g. size=1024x1024)" : "") << std::endl;
+                    << ((buf >= 0) ? " (expected size=WxH, mode=, count=, blend=, depth=, clear= or fragment=)" : "") << std::endl;
         }
     }
 

@@ -7,6 +7,8 @@
 #ifndef __PASS_HPP
 #define __PASS_HPP
 
+#include <array>
+#include <optional>
 #include <string>
 #include <GL/glew.h>
 
@@ -88,7 +90,37 @@ struct PassDesc
     int height = 0;
 };
 
-bool   check_pass_desc(PassDesc& desc, const std::string& name);
+bool     check_pass_desc(PassDesc& desc, const std::string& name);
+PassDesc vertex_pass_defaults(void);
+
+/*
+ * PassOptions
+ * Settings for a pass from "// @mode = lines" style lines in its file, or from
+ * "mode=lines" options on an @buffer line. Given options are set, unspecified 
+ * options fail through to defaults for the given pass type.
+ *
+ *   mode=points|lines|line_strip|line_loop|triangles|triangle_strip|triangle_fan
+ *   count=N                0 to MAX_VERTEX_COUNT
+ *   blend=none|premultiplied|additive
+ *   depth=true|false
+ *   clear=none|R,G,B[,A]   clear colour each frame (in a file, spaces also separate)
+ *   fragment=file          path to fragment shader for a vertex pass, relative to 
+ *                          the file the setting is in
+ */
+struct PassOptions
+{
+    std::optional<DrawMode> mode;
+    std::optional<int>      count;
+    std::optional<Blend>    blend;
+    std::optional<bool>     depth;
+    std::optional<bool>     clear;
+    std::optional<std::array<float, 4>> clear_color;
+    std::optional<std::string> frag_fname;
+};
+
+bool   parse_pass_option(const std::string& key, const std::string& value, const std::string& fname, PassOptions& opts);
+int    read_pass_options(const std::string& fname, PassOptions& opts);
+void   apply_pass_options(PassDesc& desc, const PassOptions& opts);
 
 /*
  * Shader uniforms. 
@@ -104,6 +136,9 @@ struct ShaderUniforms
     GLint i_frame;
     GLint i_channel[NUM_CHANNELS];
     GLint i_channel_resolution;
+    GLint i_mouse_ndc;              // vertexshaderart.com mouse
+    GLint i_vertex_count;
+    GLint i_background;
 };
 
 /*
@@ -168,13 +203,15 @@ int    read_channel_directives(const std::string& fname, ChannelDirective direct
  * PipelineDirectives
  * The files a "// @bufferA = buf_a.frag size=WxH" or "// @common = common.glsl" line
  * names, resolved relative to the file the line is in. Empty means not given. A
- * buffer size of 0 means the window size.
+ * buffer size of 0 means the window size. An @buffer line can also give any of the
+ * PassOptions, which override the buffer file's own.
  */
 struct PipelineDirectives
 {
     std::string buf_fname[NUM_BUFFERS];
     int buf_width[NUM_BUFFERS]  = {0, 0, 0, 0};
     int buf_height[NUM_BUFFERS] = {0, 0, 0, 0};
+    PassOptions buf_options[NUM_BUFFERS];       // mode=lines etc. on the @buffer line
     std::string common_fname;
 };
 

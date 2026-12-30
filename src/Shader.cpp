@@ -11,6 +11,7 @@
 #include "Shader.hpp"
 #include "Shadertoy.hpp"
 #include "StockShaders.hpp"
+#include "VertexArt.hpp"
 
 // ======== SHADER ======== //
 
@@ -120,34 +121,58 @@ static GLuint compile_shader(GLenum type, const std::string& source, const std::
  * built program replaces the previous program. On build failure the previous program
  * is left in place. If `vert_fname` is empty we use the stock full screen triangle 
  * shader as the vertex shader.
+ *
+ * A vertex shader with no #version is wrapped as a vertexshaderart.com style shader.
+ * If `frag_fname` is empty we use the stock fragment shader which outputs v_color
+ * (for vertex passes). A fragment shader with no #version is wrapped as a Shadertoy
+ * shader if it has mainImage(), or in a vertex pass as a WebGL style one using
+ * gl_FragColor. Common code goes into every wrapped shader.
  */
 int Shader::init(const std::string& vert_fname, const std::string& frag_fname, const std::string& common_fname)
 {
     GLint success;
 
-    const std::string vert_name = vert_fname.empty() ? STOCK_VERTEX_NAME : vert_fname;
-    std::string vshader_source = vert_fname.empty() ? stock_vertex_source() : load_shader(vert_fname);
-    std::string fshader_source = load_shader(frag_fname);
+    const bool vertex_pass = !vert_fname.empty();
+    const std::string vert_name = vertex_pass ? vert_fname : STOCK_VERTEX_NAME;
+    const std::string frag_name = frag_fname.empty() ? STOCK_FRAGMENT_NAME : frag_fname;
+    std::string vshader_source = vertex_pass ? load_shader(vert_fname) : stock_vertex_source();
+    std::string fshader_source = frag_fname.empty() ? stock_fragment_source() : load_shader(frag_fname);
 
     if(vshader_source == "" || fshader_source == "")
         return -1;
 
-    if(is_shadertoy_source(fshader_source))
+    std::string common_source;
+    if(common_fname != "")
     {
-        std::string common_source;
-        if(common_fname != "")
-        {
-            common_source = load_shader(common_fname);
-            if(common_source == "")
-                return -1;
-        }
-
-        std::cout << "[" << __func__ << "] [" << frag_fname << "] has no #version, wrapping as a Shadertoy shader" << std::endl;
-        fshader_source = wrap_shadertoy_source(fshader_source, common_source);
+        common_source = load_shader(common_fname);
+        if(common_source == "")
+            return -1;
     }
-    else if(common_fname != "")
+    bool common_used = false;
+
+    if(vertex_pass && !has_version_directive(vshader_source))
     {
-        std::cout << "[" << __func__ << "] [" << frag_fname << "] has a #version, not adding common code from ["
+        std::cout << "[" << __func__ << "] [" << vert_name << "] has no #version, wrapping as a vertexshaderart style shader" << std::endl;
+        vshader_source = wrap_vertex_art_source(vshader_source, common_source);
+        common_used = true;
+    }
+
+    if(!frag_fname.empty() && is_shadertoy_source(fshader_source))
+    {
+        std::cout << "[" << __func__ << "] [" << frag_name << "] has no #version, wrapping as a Shadertoy shader" << std::endl;
+        fshader_source = wrap_shadertoy_source(fshader_source, common_source);
+        common_used = true;
+    }
+    else if(!frag_fname.empty() && vertex_pass && !has_version_directive(fshader_source))
+    {
+        std::cout << "[" << __func__ << "] [" << frag_name << "] has no #version, wrapping as a WebGL style fragment shader" << std::endl;
+        fshader_source = wrap_vertex_art_fragment(fshader_source, common_source);
+        common_used = true;
+    }
+
+    if(!common_source.empty() && !common_used)
+    {
+        std::cout << "[" << __func__ << "] [" << vert_name << "] and [" << frag_name << "] both have a #version, not adding common code from ["
             << common_fname << "]" << std::endl;
     }
 
@@ -155,7 +180,7 @@ int Shader::init(const std::string& vert_fname, const std::string& frag_fname, c
     if(!vs)
         return -1;
 
-    GLuint fs = compile_shader(GL_FRAGMENT_SHADER, fshader_source, frag_fname);
+    GLuint fs = compile_shader(GL_FRAGMENT_SHADER, fshader_source, frag_name);
     if(!fs)
     {
         glDeleteShader(vs);

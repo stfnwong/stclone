@@ -1,5 +1,5 @@
 ## STCLONE
-A clone of Shadertoy, for me to learn more about shaders. It runs GLSL fragment shaders in a native window, including multipass shaders with Buffers A-D, the Common tab and image textures. Shaders copied from Shadertoy run unmodified.
+A clone of Shadertoy, for me to learn more about shaders. It runs GLSL fragment shaders in a native window, including multipass shaders with Buffers A-D, the Common tab and image textures. Shaders copied from Shadertoy run unmodified. It also runs vertex shaders in the style of [vertexshaderart.com](https://www.vertexshaderart.com), as passes of their own (see [Vertex passes](#vertex-passes)).
 
 ### Requirements
 - SDL2
@@ -17,14 +17,15 @@ make clean
 
 ### Running
 ```
-./stclone [-W width] [-H height] [-a buf_a.frag] [-b buf_b.frag] [-c buf_c.frag] [-d buf_d.frag] [-C common.glsl] [shader.frag]
+./stclone [-W width] [-H height] [-a buf_a.frag] [-b buf_b.frag] [-c buf_c.frag] [-d buf_d.frag] [-C common.glsl] [shader.frag | shader.vert]
 ```
-`shader.frag` is the Image pass drawn to the window. It defaults to `shader/default.frag`. Paths are relative to the current directory (so run from the repo root).
+`shader.frag` is the Image pass drawn to the window. A `.vert` file makes it a vertex pass instead, as can any buffer's file. It defaults to `shader/default.frag`. Paths are relative to the current directory (so run from the repo root).
 
 | Key | Action |
 |---|---|
 | `r` | Reload every shader, the common file and any images. If they all load buffers are cleared and the frame count restarts at 0 |
 | `p` | Pause |
+| `q` | Quit |
 
 `r` keeps the old program for any pass that fails to compile - this prevents a typo from killing the window.
 
@@ -51,8 +52,11 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
 | `i_mouse` | `vec4` | `xy` cursor position, `zw` click position while the left button is held (0 otherwise). Window coordinates, y down |
 | `i_channel0` - `i_channel3` | `sampler2D` | Channel inputs |
 | `i_channel_resolution[4]` | `vec3` | Size of each channel input |
+| `i_mouse_ndc` | `vec2` | Cursor position, -1 to 1 with y up, button or not (vertexshaderart.com's `mouse`) |
+| `i_vertex_count` | `float` | The pass's vertex count |
+| `i_background` | `vec4` | The pass's clear colour |
 
-The vertex shader (`shader/default.vert`) passes the clip space position to the fragment shader as `position_out`. `gl_FragCoord.xy` gives the pixel coordinate directly.
+Fragment passes are drawn by a built-in vertex shader: one triangle covering the whole target, made from `gl_VertexID`. It passes the clip space position to the fragment shader as `position_out`. `gl_FragCoord.xy` gives the pixel coordinate directly.
 
 ### iMouse
 `iMouse` follows Shadertoy's rules (y up):
@@ -131,6 +135,60 @@ and a pass reading it sees its size in `iChannelResolution[i]`. Read it with nor
 
 Each buffer is two RGBA32F textures (16 bytes per pixel each), so 1024x1024 takes 32 MB and 4096x4096 512 MB.
 
+### Vertex passes
+A pass whose file ends in `.vert` is a vertex pass, as on [vertexshaderart.com](https://www.vertexshaderart.com): there is no geometry, just a vertex count. The shader runs once per vertex, works out `gl_Position` and `v_color` from the vertex's id, and the vertices are drawn as points, lines or triangles. `v_color` becomes the pixel colour.
+
+```glsl
+// @mode  = lines
+// @count = 2000
+
+void main()
+{
+    float t = vertex_id / vertex_count;
+    float a = 6.2831853 * t * 50.0 + time;
+    gl_Position = vec4(t * vec2(cos(a), sin(a)), 0.0, 1.0);
+    v_color = vec4(1.0, t, 0.5, 1.0);
+}
+```
+
+Run one on its own (`./stclone art.vert`), or as a buffer (`// @bufferA = art.vert`) that other passes read like any other.
+
+**Names.** A `.vert` file with no `#version` line is wrapped. Both naming styles work:
+
+| snake_case | vertexshaderart.com | |
+|---|---|---|
+| `vertex_id` | `vertexId` | This vertex, 0 to count - 1, as a `float` |
+| `vertex_count` | `vertexCount` | The count, as a `float` |
+| `time` | `time` | Seconds since start |
+| `resolution` | `resolution` | Size of the pass's output in pixels (`vec2`) |
+| `mouse` | `mouse` | Cursor position, -1 to 1 with y up, button or not |
+| `background` | `background` | The pass's clear colour (`vec4`) |
+
+The Shadertoy names (`iTime`, `iFrame`, `iMouse`, `iChannel0-3`, ...) work too, so a vertex pass can read buffers and images through its channels, set with `@iChannel` lines as usual. `texture2D` and `varying` from WebGL 1 work. `gl_PointSize` starts at 1 and `v_color` at white. `sound`, `volume`, `touch` and `soundRes` aren't supported. `time`, `mouse`, `resolution` and `background` are macros, so a variable with one of those names doesn't compile (as on vertexshaderart.com, where they are uniforms). A `.vert` file with a `#version` line is compiled as-is, and declares the [native uniforms](#two-kinds-of-shader) it needs and `out vec4 v_color`.
+
+**Settings.** Lines in the `.vert` file:
+
+| Setting | Values | Default |
+|---|---|---|
+| `// @mode = ` | `points`, `lines`, `line_strip`, `line_loop`, `triangles`, `triangle_strip`, `triangle_fan` (`tri_strip` and `tri_fan` also work) | `points` |
+| `// @count = ` | 0 to 100000 | 10000 |
+| `// @blend = ` | `none`, `premultiplied` (`src + (1 - src.a) * dst`), `additive` (`src + dst`) | `premultiplied` |
+| `// @depth = ` | `true`, `false`: the depth test, against a depth buffer cleared each frame | `true` |
+| `// @clear = ` | `R G B [A]`, or `none` to keep the previous contents | `0 0 0 1` |
+| `// @fragment = ` | A fragment shader file, relative to the `.vert` file | v_color |
+
+The same settings can go on an `@buffer` line, written `key=value` with commas in `clear`, and override the file's own:
+
+```glsl
+// @bufferB = particles.vert count=3000 blend=additive clear=0,0,0,0
+```
+
+A flat drawing with every vertex at the same `z` usually wants `depth = false`. With the test on, only the first thing drawn at each pixel shows.
+
+**Fragment shader.** The default one outputs `v_color`. A `@fragment` file with no `#version` is wrapped WebGL 1 style: write `gl_FragColor`, and read `v_color` (already declared) and `gl_PointCoord` (0 to 1 across a point, e.g. for round points). With premultiplied blending, scale the colour by alpha yourself.
+
+**Buffers.** A vertex pass in a buffer is cleared each frame by default. Its two textures swap every frame, so with `clear = none` it would draw on top of the frame from two frames ago, not the last one. For trails, let a fragment buffer keep the history and add the vertex pass to it each frame, as `examples/vertex/trails` does.
+
 ### Examples
 | Command | |
 |---|---|
@@ -142,6 +200,9 @@ Each buffer is two RGBA32F textures (16 bytes per pixel each), so 1024x1024 take
 | `./stclone shader/st_glow_image.frag` | Two buffers, and channel overrides |
 | `./stclone shader/st_palette_image.frag` | Common code shared by two passes |
 | `./stclone shader/feedback_image.frag` | Feedback with native shaders |
+| `./stclone examples/vertex/spiral.vert` | Points in a spiral, with vertexshaderart.com names and a round point fragment shader |
+| `./stclone examples/vertex/grid.vert` | A rippling 3D grid of lines with the depth test, snake_case names (move the mouse to turn it) |
+| `./stclone examples/vertex/trails/image.frag` | A vertex pass in Buffer B, its settings overridden on the `@bufferB` line, smeared into trails by Buffer A |
 | `./stclone examples/terrain/image.frag` | Terrain raymarched from a 1024x1024 heightmap baked once into Buffer A, with the camera height eased from frame to frame in a 1x1 Buffer B (drag to look around) |
 | `./stclone shader/iq_canyon.frag` | Shit version of iq's Canyon, using generated noise |
 

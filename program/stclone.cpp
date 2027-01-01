@@ -304,6 +304,11 @@ int main(int argc, char* argv[])
         std::cerr << "Failed to create GL context: " << SDL_GetError() << std::endl;
         exit(-1);
     }
+
+    // vsync. Applies to the current context, so it has to come after creating it.
+    if(SDL_GL_SetSwapInterval(1) < 0)
+        std::cerr << "Couldn't turn on vsync: " << SDL_GetError() << std::endl;
+
     glewExperimental = GL_TRUE;
     glewInit();
 

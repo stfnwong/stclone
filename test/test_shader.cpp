@@ -8,7 +8,7 @@
 #include "catch/catch.hpp"
 
 #include <GL/glew.h>
-#ifdef __APPLE__
+#if defined(__APPLE__) && !defined(GL_SILENCE_DEPRECATION)    // the Makefile defines it on macOS
     #define GL_SILENCE_DEPRECATION      // GL isn't good enough for apple now, but neither am I
 #endif /*__APPLE__*/
 

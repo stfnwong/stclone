@@ -13,17 +13,29 @@ TEST_DIR=test
 TEST_BIN_DIR=$(BIN_DIR)
 PROGRAM_DIR=program
 
-# Platform specific GL libs 
+# SDL2 and GLEW flags come from pkg-config, which knows where they are installed:
+# /usr on Linux, /opt/homebrew (Apple Silicon) or /usr/local (Intel) with Homebrew
+PKGS=sdl2 glew
+ifneq ($(shell pkg-config --exists $(PKGS) && echo yes), yes)
+    $(error pkg-config can't find $(PKGS). Install pkg-config and the SDL2 and GLEW development packages (on macOS: brew install pkg-config sdl2 glew))
+endif
+PKG_CFLAGS=$(shell pkg-config --cflags $(PKGS))
+PKG_LIBS=$(shell pkg-config --libs $(PKGS))
+
+# Platform specific GL. Apple marks OpenGL deprecated and warns on every call
+# without GL_SILENCE_DEPRECATION. It still works, up to OpenGL 4.1.
 ifeq ($(shell uname -s), Darwin)
-	GLLIBS=-framework OpenGL -lGLEW -lSDL2 
+	GLLIBS=$(PKG_LIBS) -framework OpenGL
+	PLATFORM_FLAGS=-DGL_SILENCE_DEPRECATION
 else
-	GLLIBS=-lSDL2 -lGLEW -lGL
+	GLLIBS=$(PKG_LIBS) -lGL
+	PLATFORM_FLAGS=
 endif
 
 # Tool options
 CXX=g++
 OPT=-O0
-CXXFLAGS=-Wall -pedantic -g2 -std=c++20 -D_REENTRANT $(OPT) -I$(SRC_DIR)
+CXXFLAGS=-Wall -pedantic -g2 -std=c++20 -D_REENTRANT $(OPT) -I$(SRC_DIR) $(PKG_CFLAGS) $(PLATFORM_FLAGS)
 # Write header dependencies for each object to obj/*.d
 DEPFLAGS=-MMD -MP
 CXXFLAGS+=$(DEPFLAGS)
